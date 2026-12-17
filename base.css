@@ -45,7 +45,7 @@ img { display: block; max-width: 100%; }
 
 /* segmented control */
 .seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; gap: 2px; }
-.seg button { flex: 1; border: 0; background: none; border-radius: 7px; padding: 6px 12px; font-size: 13px; font-weight: 500; }
+.seg button { flex: 1; white-space: nowrap; border: 0; background: none; border-radius: 7px; padding: 6px 12px; font-size: 13px; font-weight: 500; }
 .seg button.on { background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); font-weight: 600; }
 
 /* inset grouped list */
@@ -70,8 +70,15 @@ img { display: block; max-width: 100%; }
 @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(52, 199, 89, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0); } }
 
 /* elevation profile */
-.prof { width: 100%; height: 100%; display: block; }
-.prof .pl { font-size: 10px; fill: var(--muted); }
+.profw { position: relative; width: 100%; height: 100%; }
+.prof { width: 100%; height: 100%; display: block; overflow: visible; }
+.profw .pm { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #fff; border: 2px solid var(--c); box-sizing: border-box; }
+.profw.lab { padding-left: 50px; border-left: 0; }
+.profc { position: relative; width: 100%; height: 100%; }
+.profw.lab .profc { border-left: 1px solid var(--line); }
+.profw .pl { position: absolute; left: 0; width: 44px; text-align: right; font-size: 11px; line-height: 1; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; }
+.profw .pl.max { top: 4%; }
+.profw .pl.min { bottom: 4%; }
 
 /* map markers */
 .rider-ic { background: none; border: 0; }
@@ -82,7 +89,7 @@ img { display: block; max-width: 100%; }
 .rider i { position: absolute; inset: -9px; pointer-events: none; }
 .rider i::before { content: ""; position: absolute; left: 50%; top: 0; transform: translateX(-50%); border: 5px solid transparent; border-bottom: 7px solid var(--c); border-top: 0; }
 .wp-ic { background: none; border: 0; }
-.wp { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2.5px solid var(--c); display: grid; place-items: center; font-size: 13px; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); color: var(--c); font-weight: 700; }
+.wp { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 2.5px solid var(--c); display: grid; place-items: center; font-size: 14px; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); color: var(--c); font-weight: 700; }
 .leaflet-container { font: 13px var(--sf); background: #e9e5dc; }
 .leaflet-control-attribution { font-size: 9px; }
 
@@ -99,3 +106,20 @@ img { display: block; max-width: 100%; }
 .sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: #C7C7CC; margin: 0 auto 10px; }
 .sheet h2 { font-size: 20px; margin: 6px 0 14px; text-align: center; }
 @media (min-width: 760px) { .backdrop { align-items: center; } .sheet { border-radius: 16px; padding: 18px 22px 22px; max-width: 720px; } .sheet .grab { display: none; } }
+
+/* line icons (replace emoji everywhere) */
+svg.i { width: 1em; height: 1em; flex: none; display: inline-block; vertical-align: -.14em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.link svg.i { margin-right: 6px; }
+.chip svg.i { margin-right: 2px; }
+.dotl { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); margin-right: 6px; vertical-align: 1px; }
+.dotl.on { background: #34C759; box-shadow: 0 0 0 3px rgba(52,199,89,.2); }
+
+/* loading spinner instead of a blank page while Firebase connects */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner, body:has(> #login[hidden]):has(> #shell[hidden])::after, .main:empty::after, body:has(> #join[hidden]):has(> #screens[hidden])::after {
+  content: ""; display: block; width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(118,118,128,.2); border-top-color: var(--acc); animation: spin .8s linear infinite;
+}
+body:has(> #login[hidden]):has(> #shell[hidden])::after, body:has(> #join[hidden]):has(> #screens[hidden])::after { position: fixed; left: calc(50% - 14px); top: calc(50% - 14px); }
+.main:empty::after { margin: 30vh auto 0; }
+/* fields on grey sheets were grey on grey */
+.sheet .input, .sheet .field input, .sheet .field textarea, .sheet .field select, .sheet textarea, .sheet input.input { background: #fff; }

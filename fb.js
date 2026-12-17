@@ -16,11 +16,17 @@
   const realFetch = window.fetch.bind(window);
 
   const ready = (async () => {
-    const [app, fa, fs] = await Promise.all([import(CDN('app')), import(CDN('auth')), import(CDN('firestore'))]);
+    // the MAUI app ships the SDK as one local bundle (works without the CDN); the website loads it from the CDN
+    const [app, fa, fs] = window.CC_FIREBASE_LOCAL
+      ? await import(window.CC_FIREBASE_LOCAL).then((m) => [m, m, m])
+      : await Promise.all([import(CDN('app')), import(CDN('auth')), import(CDN('firestore'))]);
     F = { ...fa, ...fs };
     // the panel and the participant app keep separate sign-ins, so both work on one phone
     const a = app.initializeApp(window.CC_FIREBASE, location.pathname.includes('/admin/') ? 'admin' : '[DEFAULT]');
-    auth = fa.getAuth(a);
+    // in the MAUI app: no pop-up/redirect helper (its hidden frame from firebaseapp.com would open Safari)
+    auth = window.CC_FIREBASE_LOCAL
+      ? fa.initializeAuth(a, { persistence: [fa.indexedDBLocalPersistence, fa.browserLocalPersistence] })
+      : fa.getAuth(a);
     let cache;
     try { cache = fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }); } catch { cache = undefined; }
     db = fs.initializeFirestore(a, cache && !useEmu ? { localCache: cache } : {}, DB_ID);

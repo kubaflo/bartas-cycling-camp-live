@@ -167,3 +167,70 @@ body { background: #fff; }
 .fbhist { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
 @media (max-width: 900px) { .fbgrid { grid-template-columns: 1fr; } .fbdetail { position: static; } }
 .side .camp.on .pill.acc { background: #fff; color: var(--acc-t); }
+
+/* icons */
+.hist .k { color: var(--acc); }
+.camp svg.i { color: var(--muted); margin-right: 4px; }
+
+/* sidebar: name on one line, dates below (names were wrapping into the date column) */
+.side .camp[data-id] { flex-direction: column; align-items: stretch; gap: 1px; padding: 6px 10px 7px; }
+.side .camp .cn { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 500; }
+.side .camp .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side .camp[data-id] small { margin-left: 0; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.side .camp .cn .dot { width: 7px; height: 7px; }
+.side .camp[data-go] { padding: 7px 10px; font-weight: 500; }
+.newcamp { width: calc(100% - 12px); }
+.sheet { position: relative; }
+.sheet-x { position: sticky; top: 0; float: right; margin: -6px -8px 0 0; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--fill); color: var(--muted); display: grid; place-items: center; font-size: 15px; z-index: 5; cursor: pointer; }
+.sheet-x:hover { background: rgba(118,118,128,.2); color: var(--ink); }
+
+/* participants table: nothing truncated or wrapped */
+.tblwrap { overflow-x: auto; margin: 0 -4px; }
+.ptbl { min-width: 880px; }
+.ptbl th, .ptbl td { padding-left: 6px; padding-right: 6px; }
+.ptbl th, .ptbl td { white-space: nowrap; }
+.ptbl th.r, .ptbl td.r { text-align: right; }
+.ptbl input.nm { width: 130px; display: inline-block; font-weight: 600; }
+.ptbl td:nth-child(2) input { min-width: 100px; }
+.ptbl select { min-width: 104px; }
+.ptbl td:nth-child(4) input { min-width: 110px; }
+.iconbtn { width: 30px; height: 30px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); display: inline-grid; place-items: center; font-size: 15px; cursor: pointer; }
+.iconbtn:hover { background: rgba(255,59,48,.12); color: var(--red); }
+.tbl tr:hover .iconbtn { color: var(--ink2); }
+
+/* grouped lists sit on a white page here, so give them an outline (they were invisible) */
+.main .list { border: .5px solid rgba(60,60,67,.2); box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+.sheet .list { border: 0; box-shadow: none; }
+.hist .k { width: 30px; height: 30px; border-radius: 8px; background: var(--acc-bg); display: grid; place-items: center; font-size: 16px; flex: none; }
+
+/* top bar + camp menu on phones and small tablets */
+.navtoggle { display: none; }
+.sidebody { display: contents; }
+@media (max-width: 900px) {
+  .side { position: sticky; top: 0; z-index: 900; padding: 8px 12px; border-right: 0; border-bottom: .5px solid var(--line); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); max-height: 100vh; }
+  .sidetop { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .brand img { width: 96px; margin: 0; }
+  .navtoggle { display: inline-flex; max-width: 60%; }
+  .navtoggle span { overflow: hidden; text-overflow: ellipsis; }
+  .sidebody { display: none; }
+  .side.open .sidebody { display: flex; flex-direction: column; max-height: calc(100vh - 70px); overflow: auto; padding-top: 6px; }
+  .side.open .navtoggle svg { transform: rotate(180deg); }
+  .hero { height: auto; min-height: 170px; }
+  .hero-in { padding: 18px 16px; gap: 12px; }
+  .hero h1 { font-size: 26px; }
+  .codecard { min-width: 0; width: 100%; }
+  .tabs { padding: 8px 10px; overflow-x: auto; scrollbar-width: none; top: 57px; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs .seg { flex: none; max-width: none; }
+  .page { padding: 18px 14px 50px; }
+  .dash { padding: 20px 14px; }
+  .dash h1 { font-size: 26px; }
+  .daycover { min-height: 120px; }
+  .vrow .mini { display: none; }
+  .vrow { grid-template-columns: 36px 1fr auto; }
+  .vrow .acts { grid-column: auto; }
+  .livewrap #lmap { height: 55vh; }
+  .grid2 { grid-template-columns: 1fr; }
+}
+/* keep the name visible while the table scrolls sideways */
+.ptbl th:first-child, .ptbl td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 var(--line); }

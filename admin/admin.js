@@ -1,8 +1,7 @@
 /* Organizer panel */
-const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, baseLayers, riderIcon, toast, readFile, photoDataUrl } = CC;
+const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl } = CC;
 const PHOTOS = ['roque', 'fataga', 'soria', 'temisas', 'nieves', 'guayadeque', 'ayagaures', 'artenara', 'tunte', 'group'].map((n) => `../img/${n}.webp`);
 const TZS = ['Atlantic/Canary', 'Europe/Madrid', 'Europe/Warsaw', 'Europe/Paris', 'Europe/Rome', 'Asia/Nicosia', 'Europe/Athens', 'Europe/Lisbon'];
-const KIND_ICON = { route: '🗺️', morning: '☀️', summary: '🏁', sos: '🆘', info: '📣', weather: '🌦️', regroup: '🔁', coffee: '☕', meeting: '⏰' };
 
 const S = { me: null, camps: [], regions: [], showArch: false, campId: null, tab: 'routes', d: null, people: [], es: null, alerts: [], live: null };
 
@@ -66,20 +65,25 @@ async function loadCamps() {
 
 function renderNav() {
   const regions = [...new Set([...S.regions, ...S.camps.map((c) => c.region)])];
-  $('#campNav').innerHTML = `<button class="camp ${location.hash === '#feedback' ? 'on' : ''}" data-go="feedback">💬 Uwagi o aplikacji${S.fbNew ? `<small class="pill acc" style="margin-left:auto">${S.fbNew}</small>` : ''}</button>` +
-    (S.me.role === 'developer' ? `<button class="camp ${location.hash === '#team' ? 'on' : ''}" data-go="team">👥 Zespół panelu</button>` : '') + regions.map((rg) => {
+  $('#campNav').innerHTML = `<button class="camp ${location.hash === '#feedback' ? 'on' : ''}" data-go="feedback">${icon('chat')} Uwagi o aplikacji${S.fbNew ? `<small class="pill acc" style="margin-left:auto">${S.fbNew}</small>` : ''}</button>` +
+    (S.me.role === 'developer' && !S.me.panel ? `<button class="camp ${location.hash === '#team' ? 'on' : ''}" data-go="team">${icon('users')} Zespół panelu</button>` : '') + regions.map((rg) => {
     const cs = S.camps.filter((c) => c.region === rg && (S.showArch || !c.archived));
     if (!cs.length) return '';
     return `<div class="grp">${esc(rg)}</div>` + cs.map((c) => {
       const [, m1, d1] = c.startDate.split('-'), [, m2, d2] = c.endDate.split('-');
-      return `<button class="camp ${c.id === S.campId ? 'on' : ''} ${c.archived ? 'arch' : ''}" data-id="${c.id}">${c.today.during ? '<span class="dot live"></span>' : ''}${esc(c.name)}<small>${+d1}.${m1}–${+d2}.${m2}</small></button>`;
+      return `<button class="camp ${c.id === S.campId ? 'on' : ''} ${c.archived ? 'arch' : ''}" data-id="${c.id}"><span class="cn">${c.today.during ? '<span class="dot live"></span>' : ''}<span class="nm">${esc(c.name)}</span></span><small>${+d1}.${m1} – ${+d2}.${m2}${c.today.during ? ' · trwa' : ''}</small></button>`;
     }).join('');
   }).join('');
   $$('#campNav .camp[data-id]').forEach((b) => (b.onclick = () => (location.hash = `camp/${b.dataset.id}/${S.tab}`)));
+  const cur = S.camps.find((c) => c.id === S.campId);
+  $('#navCur').textContent = location.hash === '#feedback' ? 'Uwagi o aplikacji' : cur ? cur.name : 'Obozy';
   $$('#campNav [data-go]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.go)));
 }
 
 window.addEventListener('hashchange', route);
+// small screens: the camp list folds into a menu under the top bar
+$('#navToggle').onclick = () => { const o = $('.side').classList.toggle('open'); $('#navToggle').setAttribute('aria-expanded', o); };
+window.addEventListener('hashchange', () => $('.side').classList.toggle('open', false));
 function route() {
   if (location.hash === '#feedback') return feedbackDesk();
   if (location.hash === '#team') return teamPage();
@@ -107,7 +111,7 @@ async function openCamp(id, tab) {
   $('#main').innerHTML = `
     <header class="hero" style="background-image:url('${esc(c.cover)}')"><div class="hero-in">
       <div><h1>${esc(c.name)}</h1><div class="meta"><span>${dateRange(c.startDate, c.endDate)}</span>${c.place ? `<span>· ${esc(c.place)}</span>` : ''}
-        ${c.today.during ? `<span class="pill live">● Dzień ${c.today.day} z ${c.today.length}</span>` : c.today.day < 1 ? `<span class="pill">za ${1 - c.today.day} dni</span>` : '<span class="pill">zakończony</span>'}
+        ${c.today.during ? `<span class="pill live"><i class="dotl on" style="background:#fff;box-shadow:none"></i>Dzień ${c.today.day} z ${c.today.length}</span>` : c.today.day < 1 ? `<span class="pill">za ${1 - c.today.day} dni</span>` : '<span class="pill">zakończony</span>'}
         ${c.archived ? '<span class="pill">archiwum</span>' : ''}</div></div>
       <div class="codecard"><div class="lbl">Kod dla uczestników</div><div class="code" id="code">${esc(c.accessCode)}</div>
         <button class="btn sm" id="copyInv">Kopiuj zaproszenie</button> <button class="btn sm" id="newCode" title="Stary kod przestanie działać">Nowy kod</button></div>
@@ -161,7 +165,7 @@ function dayCard(n, d = {}, rs, camp) {
         <div><div class="t">${esc(r.title)} ${r.version > 1 ? `<span class="pill acc">wersja ${r.version}</span>` : ''} ${r.group ? `<span class="pill">${esc(r.group)}</span>` : ''}</div>
           <div class="s num">${r.km} km · ↑ ${r.gain} m · max ${r.maxEle ?? '—'} m · ${r.wpts.length} pkt</div></div>
         <div class="mini">${profileSvg(r.profile, { h: 34, w: 150 })}</div>
-        <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">GPX ↓</button></div>
+        <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">${icon('download')}GPX</button></div>
       </div>`).join('') || `<div class="empty" style="padding:24px">${d.rest ? 'Dzień wolny' : 'Brak trasy — wrzuć plik GPX z „D.' + n + '” w nazwie'}</div>`}
     </div></article>`;
 }
@@ -177,19 +181,19 @@ async function uploadFiles(files) {
       const pv = await api(`/api/admin/camps/${S.campId}/gpx/preview`, { body: { gpx, filename: f.name } });
       if (!pv.day) {
         const day = +prompt(`Nie rozpoznano dnia w nazwie „${f.name}”. Podaj numer dnia:`, '1');
-        if (!day) { line(`⏭️ ${esc(f.name)} — pominięto`); continue; }
+        if (!day) { line(`${icon('skip')} ${esc(f.name)} — pominięto`); continue; }
         pv.day = day;
       }
       if (!pv.existing) {
         const r = await api(`/api/admin/camps/${S.campId}/routes`, { body: { gpx, filename: f.name, day: pv.day, variant: pv.variant } });
-        line(`✅ Dzień ${r.route.day}, wariant ${r.route.variant}: <b>${esc(r.route.title)}</b> · ${r.route.km} km · ↑ ${r.route.gain} m`);
+        line(`${icon('check')} Dzień ${r.route.day}, wariant ${r.route.variant}: <b>${esc(r.route.title)}</b> · ${r.route.km} km · ↑ ${r.route.gain} m`);
       } else if (pv.diff.same) {
         line(`＝ ${esc(f.name)} — identyczna z obecną wersją, pominięto`);
       } else {
         const res = await changeSheet(pv, gpx, f.name);
-        line(res ? `🔄 Dzień ${pv.day}, wariant ${pv.variant} — nowa wersja ${res.version}${res.notification ? ', powiadomienie wysłane' : ''}` : `⏭️ ${esc(f.name)} — anulowano zmianę`);
+        line(res ? `${icon('repeat')} Dzień ${pv.day}, wariant ${pv.variant} — nowa wersja ${res.version}${res.notification ? ', powiadomienie wysłane' : ''}` : `${icon('skip')} ${esc(f.name)} — anulowano zmianę`);
       }
-    } catch (e) { line(`❌ ${esc(f.name)}: ${esc(e.message)}`); }
+    } catch (e) { line(`${icon('x')} ${esc(f.name)}: ${esc(e.message)}`); }
   }
   await reloadCamp();
   const keep = log.innerHTML; renderRoutes(); $('#uplog').innerHTML = keep;
@@ -198,10 +202,10 @@ async function uploadFiles(files) {
 function sheet(html, { wide } = {}) {
   const b = document.createElement('div');
   b.className = 'backdrop';
-  b.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" ${wide ? 'style="max-width:860px"' : ''}><div class="grab"></div>${html}</div>`;
+  b.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" ${wide ? 'style="max-width:860px"' : ''}><div class="grab"></div><button class="sheet-x" aria-label="Zamknij">${icon('x')}</button>${html}</div>`;
   document.body.appendChild(b);
   const close = () => b.remove();
-  b.addEventListener('click', (e) => { if (e.target === b) close(); });
+  b.addEventListener('click', (e) => { if (e.target === b || e.target.closest('.sheet-x')) close(); });
   document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', k); } });
   return { el: b, close };
 }
@@ -209,7 +213,9 @@ function sheet(html, { wide } = {}) {
 function trackMap(el, layers) {
   const map = L.map(el, { zoomControl: true, attributionControl: true });
   const bl = baseLayers(L); bl['Teren'].addTo(map); L.control.layers(bl, null, { position: 'topright' }).addTo(map);
-  const group = L.featureGroup(layers).addTo(map);
+  const group = L.featureGroup(layers);
+  map.fitBounds(group.getBounds(), { padding: [20, 20] }); // the map needs a view before layers are added
+  group.addTo(map);
   setTimeout(() => { map.invalidateSize(); map.fitBounds(group.getBounds(), { padding: [20, 20] }); }, 50);
   return map;
 }
@@ -250,12 +256,12 @@ async function routeSheet(id) {
     <div class="grid2"><label class="field"><span>Nazwa</span><input id="rt" value="${esc(r.title)}"></label><label class="field"><span>Dla grupy (opcjonalnie)</span><input id="rg" value="${esc(r.group)}" placeholder="np. Szybka"></label>
     <label class="field"><span>Dzień</span><input id="rd" type="number" min="1" value="${r.day}"></label><label class="field"><span>Wariant</span><input id="rv" type="number" min="1" value="${r.variant}"></label></div>
     <div class="sec-h" style="margin-left:4px">Punkty na trasie</div>
-    <div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row"><span class="wp" style="--c:${c}">${ic}</span><div class="grow">${esc(w.name)}<div class="sub">${l}</div></div><span class="num sub">${w.km} km</span></div>`; }).join('') || '<div class="row sub">Brak punktów w pliku GPX</div>'}</div>
+    <div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row"><span class="wp" style="--c:${c}">${ic}</span><div class="grow">${esc(w.name)}${l !== w.name ? `<div class="sub">${l}</div>` : ''}</div><span class="num sub">${w.km} km</span></div>`; }).join('') || '<div class="row sub">Brak punktów w pliku GPX</div>'}</div>
     <div class="sec-h" style="margin-left:4px">Historia wersji</div>
     <div class="list">${r.versions.map((v) => `<div class="row"><b>v${v.version}</b><div class="grow">${v.km} km · ↑ ${v.gain} m<div class="sub">${esc(v.note || '')}</div></div><span class="sub">${new Date(v.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`).join('')}</div>
     <div class="acts"><button class="btn red" id="rdel">Usuń trasę</button><span style="flex:1"></span>
       <button class="btn" id="rrep">Wgraj nową wersję…</button><input type="file" id="rfile" accept=".gpx" hidden>
-      <button class="btn" id="rgpx">Pobierz GPX</button>${r.stravaRoute ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.stravaRoute)}">Strava ↗</a>` : ''}
+      <button class="btn" id="rgpx">Pobierz GPX</button>${r.stravaRoute ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.stravaRoute)}">Strava</a>` : ''}
       <button class="btn pri" id="rsave">Zapisz</button></div>`, { wide: true });
   const layers = [L.polyline(ll(r.track), { color: '#FF5A1F', weight: 4 })];
   r.wpts.forEach((w) => { const [ic, c] = wpInfo(w); layers.push(L.marker([w.lat, w.lon], { icon: L.divIcon({ className: 'wp-ic', html: `<div class="wp" style="--c:${c}">${ic}</div>`, iconSize: [26, 26] }) }).bindTooltip(esc(w.name))); });
@@ -329,16 +335,16 @@ function drawPeople() {
   const list = S.people.filter((p) => p.name.toLowerCase().includes(qv));
   const groups = [...new Set(S.people.map((p) => p.group).filter(Boolean))];
   $('#ptbl').innerHTML = list.length ? `<datalist id="grps">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
-    <table class="tbl"><thead><tr><th>Osoba</th><th>Grupa</th><th>Rola</th><th>Telefon</th><th>Lokalizacja</th><th>Bateria</th><th>Km na obozie</th><th>Powiad.</th><th>Strava</th><th></th></tr></thead><tbody>
-    ${list.map((p) => `<tr data-id="${p.id}"><td style="white-space:nowrap"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span><input data-f="name" value="${esc(p.name)}" style="width:150px;display:inline-block"></td>
+    <div class="tblwrap"><table class="tbl ptbl"><thead><tr><th>Osoba</th><th>Grupa</th><th>Rola</th><th>Telefon</th><th>Pozycja</th><th class="r">Bateria</th><th class="r">Km</th><th>Push</th><th>Strava</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr data-id="${p.id}"><td style="white-space:nowrap"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span><input data-f="name" value="${esc(p.name)}" class="nm"></td>
       <td><input data-f="group" list="grps" value="${esc(p.group)}" placeholder="—"></td>
       <td><select data-f="role"><option value="rider" ${p.role === 'rider' ? 'selected' : ''}>uczestnik</option><option value="staff" ${p.role === 'staff' ? 'selected' : ''}>obsługa</option></select></td>
       <td><input data-f="phone" value="${esc(p.phone)}" placeholder="—"></td>
       <td>${!p.sharing ? '<span class="pill">ukryta</span>' : p.position ? `<span class="pill ${p.position.stale ? 'red' : 'green'}">${ago(p.position.ts)}</span>` : '<span class="sub" style="color:var(--muted)">jeszcze brak</span>'}</td>
-      <td class="num">${p.position?.battery != null ? Math.round(p.position.battery * 100) + '%' : '—'}</td>
-      <td class="num">${p.km}</td><td>${p.push ? '✓' : '—'}</td>
-      <td>${p.strava ? `<a href="${esc(p.strava)}" target="_blank" rel="noopener">${esc(p.stravaName || 'profil')} ↗</a>` : '—'}</td>
-      <td><button class="btn red sm" data-del="${p.id}">Usuń</button></td></tr>`).join('')}</tbody></table>`
+      <td class="num r">${p.position?.battery != null ? Math.round(p.position.battery * 100) + '%' : '—'}</td>
+      <td class="num r">${(+p.km || 0).toFixed(1)}</td><td>${p.push ? 'tak' : '—'}</td>
+      <td>${p.strava ? `<a href="${esc(p.strava)}" target="_blank" rel="noopener">${esc(p.stravaName || 'profil')}</a>` : '—'}</td>
+      <td class="r"><button class="iconbtn" data-del="${p.id}" title="Usuń uczestnika" aria-label="Usuń uczestnika">${icon('x')}</button></td></tr>`).join('')}</tbody></table></div>`
     : '<p class="empty">Nikt jeszcze nie dołączył. Wyślij uczestnikom zaproszenie z kodem (przycisk u góry).</p>';
   $$('#ptbl [data-f]').forEach((inp) => (inp.onchange = async () => {
     const id = inp.closest('tr').dataset.id;
@@ -358,7 +364,7 @@ async function renderLive() {
   $('#page').outerHTML = `<section class="livewrap" id="page"><div id="lmap"></div><aside>
     <div class="lhead"><b>${data.day.during ? `Dzień ${data.day.day}` : 'Poza dniami obozu'}</b><span class="sub" id="lcount" style="color:var(--muted)"></span></div>
     <div class="alerts" id="alerts"></div><div id="lrows"></div></aside></section>`;
-  const map = L.map('lmap');
+  const map = L.map('lmap').setView([27.93, -15.6], 10);
   const bl = baseLayers(L); bl['Mapa'].addTo(map); L.control.layers(bl, null, { position: 'topright' }).addTo(map);
   const colors = ['#FF5A1F', '#7048e8', '#1971c2', '#2f9e44'];
   const routeLayers = data.routes.map((r, i) => L.polyline(ll(r.track), { color: colors[i % 4], weight: 4, opacity: .75 }).bindTooltip(esc(r.title)).addTo(map));
@@ -378,14 +384,14 @@ function drawLive() {
     let m = markers.get(p.id);
     if (!m) { m = L.marker([p.lat, p.lon], { icon: riderIcon(L, p, { stale: p.stale }) }).addTo(map); markers.set(p.id, m); }
     else { m.setLatLng([p.lat, p.lon]); m.setIcon(riderIcon(L, p, { stale: p.stale })); }
-    m.bindTooltip(`<b>${esc(p.name)}</b><br>${ago(p.ts)}${p.speed != null ? ` · ${Math.round(p.speed * 3.6)} km/h` : ''}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}`);
+    m.bindTooltip(`<b>${esc(p.name)}</b><br>${ago(p.ts)}${p.speed != null ? ` · ${Math.round(p.speed * 3.6)} km/h` : ''}${p.battery != null ? ` · bateria ${Math.round(p.battery * 100)}%` : ''}`);
   }
   list.sort((a, b) => (b.stale === true) - (a.stale === true) || (b.ts || 0) - (a.ts || 0));
   const on = list.filter((p) => p.ts && !p.stale && p.sharing).length;
   $('#lcount').textContent = `${on} z ${list.length} na mapie`;
   $('#lrows').innerHTML = list.map((p) => `<div class="lrow ${p.stale ? 'stale' : ''}" data-id="${p.id}"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span>
-    <div class="grow"><div class="n">${esc(p.name)} ${p.role === 'staff' ? '<span class="pill">obsługa</span>' : ''}</div><div class="s">${!p.sharing ? 'lokalizacja ukryta' : !p.ts ? 'brak pozycji' : (p.stale ? '⚠︎ brak sygnału · ' : '') + ago(p.ts) + (p.speed != null && !p.stale ? ` · ${Math.round(p.speed * 3.6)} km/h` : '')}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}</div></div>
-    ${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}" onclick="event.stopPropagation()">📞</a>` : ''}</div>`).join('');
+    <div class="grow"><div class="n">${esc(p.name)} ${p.role === 'staff' ? '<span class="pill">obsługa</span>' : ''}</div><div class="s">${!p.sharing ? 'lokalizacja ukryta' : !p.ts ? 'brak pozycji' : (p.stale ? 'brak sygnału · ' : '') + ago(p.ts) + (p.speed != null && !p.stale ? ` · ${Math.round(p.speed * 3.6)} km/h` : '')}${p.battery != null ? ` · bateria ${Math.round(p.battery * 100)}%` : ''}</div></div>
+    ${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}" onclick="event.stopPropagation()" aria-label="Zadzwoń">${icon('phone')}</a>` : ''}</div>`).join('');
   $$('#lrows .lrow').forEach((r) => (r.onclick = () => { const p = pos.get(r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openTooltip(); showTrail(p.id); } }));
 }
 let trailLayer;
@@ -424,11 +430,11 @@ function stream(campId) {
 
 // ---------- notifications tab ----------
 const TEMPLATES = [
-  ['meeting', '⏰ Zbiórka', 'Zbiórka za 15 minut', 'Spotykamy się przed hotelem. Pełne bidony, naładowane telefony!'],
-  ['regroup', '🔁 Czekamy', 'Czekamy na wszystkich', 'Grupa czeka na szczycie — nie spiesz się, jedź bezpiecznie.'],
-  ['coffee', '☕ Kawa', 'Postój na kawę', 'Zatrzymujemy się na kawę w najbliższej miejscowości.'],
-  ['weather', '🌦️ Pogoda', 'Zmiana pogody', 'Na górze wieje i jest chłodno — zabierz kurtkę i rękawki.'],
-  ['info', '🚐 Bus', 'Bus wsparcia', 'Bus czeka na rozjeździe tras. Można zostawić rzeczy.'],
+  ['meeting', 'Zbiórka', 'Zbiórka za 15 minut', 'Spotykamy się przed hotelem. Pełne bidony, naładowane telefony!'],
+  ['regroup', 'Czekamy', 'Czekamy na wszystkich', 'Grupa czeka na szczycie — nie spiesz się, jedź bezpiecznie.'],
+  ['coffee', 'Kawa', 'Postój na kawę', 'Zatrzymujemy się na kawę w najbliższej miejscowości.'],
+  ['weather', 'Pogoda', 'Zmiana pogody', 'Na górze wieje i jest chłodno — zabierz kurtkę i rękawki.'],
+  ['info', 'Bus', 'Bus wsparcia', 'Bus czeka na rozjeździe tras. Można zostawić rzeczy.'],
 ];
 async function renderNotif() {
   if (!S.people.length) S.people = await api(`/api/admin/camps/${S.campId}/participants`);
@@ -467,7 +473,7 @@ async function renderNotif() {
 async function loadHistory() {
   const h = await api(`/api/admin/camps/${S.campId}/notifications`);
   const el = $('#hist'); if (!el) return;
-  el.innerHTML = h.map((n) => `<div class="row"><span class="k">${KIND_ICON[n.kind] || '📣'}</span><div class="grow"><b>${esc(n.title)}</b> ${n.urgent ? '<span class="pill red">pilne</span>' : ''} ${n.sender === 'auto' ? '<span class="pill">auto</span>' : ''}<div class="sub">${esc(n.body)}</div>
+  el.innerHTML = h.map((n) => `<div class="row"><span class="k">${kindIcon(n.kind)}</span><div class="grow"><b>${esc(n.title)}</b> ${n.urgent ? '<span class="pill red">pilne</span>' : ''} ${n.sender === 'auto' ? '<span class="pill">auto</span>' : ''}<div class="sub">${esc(n.body)}</div>
     <div class="bar"><i style="width:${n.recipients ? Math.round((n.reads / n.recipients) * 100) : 0}%"></i></div><div class="sub">przeczytało ${n.reads} z ${n.recipients} · ${new Date(n.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('') || '<div class="row sub">Jeszcze nic nie wysłano.</div>';
 }
 
@@ -503,9 +509,10 @@ function renderSettings() {
     <div class="toolbar"><button class="btn pri" id="csave">Zapisz zmiany</button><span class="grow"></span><button class="btn red" id="cdel">Usuń obóz</button></div>
     <h2 style="margin-top:36px">To urządzenie</h2>
     <div class="list"><div class="row"><div class="grow">Alerty na tym komputerze<div class="sub">SOS, brak pozycji, zjazd z trasy — także gdy panel jest zamknięty</div></div><button class="btn sm" id="apush">Włącz</button></div></div>
-    <h2>Konto</h2>
-    <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div>
-    <div class="row"><div class="grow">Strava<div class="sub">${S.me.strava ? 'Połączona z aplikacją Strava API — uczestnicy mogą podłączyć konta' : 'Nieskonfigurowana: dodaj STRAVA_CLIENT_ID i STRAVA_CLIENT_SECRET w pliku .env'}</div></div>${S.me.strava ? '<span class="pill green">aktywna</span>' : '<span class="pill">wyłączona</span>'}</div></div></div>`;
+    ${S.me.panel ? '' : `<h2>Konto</h2>
+    <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div></div>`}
+    <h2>Strava</h2>
+    <div class="list"><div class="row"><div class="grow">Połączenie ze Stravą<div class="sub">${S.me.strava ? 'Uczestnicy mogą podłączyć konta i pokazać swoje jazdy w rankingu' : 'Uczestnicy będą mogli podłączyć konta Strava — włączymy to wkrótce'}</div></div>${S.me.strava ? '<span class="pill green">aktywne</span>' : '<span class="pill">wkrótce</span>'}</div></div></div></div>`;
   const getCover = coverPicker(c.cover, $('#ccp'));
   $('#csave').onclick = async () => {
     try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { ...readCampForm($('#sf'), getCover()), archived: $('#carch').checked } }); await loadCamps(); openCamp(S.campId, 'settings'); toast('Zapisano'); }
@@ -519,7 +526,7 @@ function renderSettings() {
     try { const sub = await CC.subscribePush(S.me.vapidKey); await api('/api/admin/push', { body: sub }); toast('Alerty włączone na tym urządzeniu'); }
     catch (e) { toast(e.message, 'err'); }
   };
-  $('#spw').onclick = async () => { try { await api('/api/admin/password', { body: { password: $('#npw').value } }); $('#npw').value = ''; toast('Hasło zmienione'); } catch (e) { toast(e.message, 'err'); } };
+  if ($('#spw')) $('#spw').onclick = async () => { try { await api('/api/admin/password', { body: { password: $('#npw').value } }); $('#npw').value = ''; toast('Hasło zmienione'); } catch (e) { toast(e.message, 'err'); } };
 }
 
 // ---------- feedback desk ----------
@@ -539,7 +546,7 @@ async function feedbackDesk() {
 function drawFbList() {
   const f = S.fbFilter || 'open';
   const list = S.fb.filter((x) => f === 'all' || (f === 'open' ? !['done', 'rejected'].includes(x.status) : x.status === f));
-  $('#fbl').innerHTML = list.map((x) => `<div class="row ${x.id === S.fbSel ? 'on' : ''}" data-fb="${x.id}"><div class="grow"><b>${esc((x.note || x.target || 'Uwaga').slice(0, 90))}</b><div class="sub">${esc(x.name || x.email || 'uczestnik')} · ${x.app === 'admin' ? 'panel' : 'aplikacja'} · ${ago(x.createdAt)}${x.hasDrawing ? ' · ✏️' : ''}${x.hasVoice ? ' · 🎙️' : ''}</div></div><span class="fbstat ${x.status}">${FB_STATUS[x.status] || x.status}</span></div>`).join('') || '<div class="row sub">Brak zgłoszeń w tym widoku.</div>';
+  $('#fbl').innerHTML = list.map((x) => `<div class="row ${x.id === S.fbSel ? 'on' : ''}" data-fb="${x.id}"><div class="grow"><b>${esc((x.note || x.target || 'Uwaga').slice(0, 90))}</b><div class="sub">${esc(x.name || x.email || 'uczestnik')} · ${x.app === 'admin' ? 'panel' : 'aplikacja'} · ${ago(x.createdAt)}${x.hasDrawing ? ' · rysunek' : ''}${x.hasVoice ? ' · głos' : ''}</div></div><span class="fbstat ${x.status}">${FB_STATUS[x.status] || x.status}</span></div>`).join('') || '<div class="row sub">Brak zgłoszeń w tym widoku.</div>';
   $$('#fbl [data-fb]').forEach((r) => (r.onclick = () => { S.fbSel = r.dataset.fb; drawFbList(); fbDetail(r.dataset.fb); }));
 }
 async function fbDetail(id) {
@@ -548,7 +555,7 @@ async function fbDetail(id) {
   const roleName = x.role === 'rider' ? 'uczestnik' : x.role === 'developer' ? 'twórca' : 'organizator';
   $('#fbd').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><b style="font-size:17px">${esc(x.title || 'Uwaga')}</b><span class="fbstat ${x.status}">${FB_STATUS[x.status]}</span></div>
     <p style="white-space:pre-wrap;margin:10px 0">${esc(x.note || '(bez tekstu)')}</p>
-    <div class="fbmeta"><span>Element</span><span>🎯 ${esc(x.target || 'Cały ekran')}</span><span>Ekran</span><span>${esc(x.page || '')}</span><span>Od</span><span>${esc(x.name || '')} ${x.email ? '· ' + esc(x.email) : ''} (${roleName})</span><span>Kiedy</span><span>${new Date(x.createdAt).toLocaleString('pl-PL')}</span><span>Urządzenie</span><span>${esc(x.viewport || '')} · ${esc((x.ua || '').replace(/^Mozilla\/5.0 /, '').slice(0, 90))}</span><span>Wersja</span><span>${esc(x.version || '')}</span></div>
+    <div class="fbmeta"><span>Element</span><span>${esc(x.target || 'Cały ekran')}</span><span>Ekran</span><span>${esc(x.page || '')}</span><span>Od</span><span>${esc(x.name || '')} ${x.email ? '· ' + esc(x.email) : ''} (${roleName})</span><span>Kiedy</span><span>${new Date(x.createdAt).toLocaleString('pl-PL')}</span><span>Urządzenie</span><span>${esc(x.viewport || '')} · ${esc((x.ua || '').replace(/^Mozilla\/5.0 /, '').slice(0, 90))}</span><span>Wersja</span><span>${esc(x.version || '')}</span></div>
     <div id="fbfiles">${x.hasDrawing || x.hasVoice ? '<p class="sub" style="color:var(--muted)">Ładowanie rysunku i nagrania…</p>' : ''}</div>
     ${dev ? `<div class="sec-h" style="margin:14px 4px 7px">Obsługa</div>
       <div class="grid2"><label class="field"><span>Status</span><select id="fbs">${Object.entries(FB_STATUS).map(([k, l]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -556,7 +563,7 @@ async function fbDetail(id) {
       <label class="field" id="fbrw" ${x.status === 'rejected' ? '' : 'hidden'}><span>Powód odrzucenia (zobaczy go autor)</span><input id="fbr" value="${esc(x.reason || '')}"></label>
       <label class="field"><span>Odpowiedź dla autora (widzi ją w „Moje zgłoszenia”)</span><textarea id="fbrep">${esc(x.reply || '')}</textarea></label>
       <label class="field"><span>Notatka wewnętrzna</span><textarea id="fbn">${esc(x.internalNote || '')}</textarea></label>
-      <button class="btn pri" id="fbsave">Zapisz</button>` : x.reply ? `<div class="fbk-reply">💬 ${esc(x.reply)}</div>` : ''}
+      <button class="btn pri" id="fbsave">Zapisz</button>` : x.reply ? `<div class="fbk-reply">${esc(x.reply)}</div>` : ''}
     ${(x.history || []).length ? `<div class="fbhist">${x.history.map((h) => `${new Date(h.at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(h.by)}: ${h.what === 'status' ? 'status → ' + (FB_STATUS[h.to] || h.to) : h.what === 'assignee' ? 'osoba → ' + esc(h.to || '—') : h.what === 'reply' ? 'odpowiedź' : 'notatka'}`).join('<br>')}</div>` : ''}`;
   if (dev) {
     $('#fbs').onchange = () => ($('#fbrw').hidden = $('#fbs').value !== 'rejected');

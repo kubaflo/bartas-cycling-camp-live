@@ -2,6 +2,7 @@
    Saved to Firestore (feedback/…); the developer handles it in Panel › Uwagi. */
 window.CCFeedback = (() => {
   const { esc, $, $$, api, toast, ago } = CC;
+  const ic = (n) => CC.icon(n);
   const CONTROLS = '[data-fb-label],button,select,input,textarea,a,.vcard,.daytile,.hero,.ride,.qbtn,.ncard,.mrow,.row,.daycard,.vrow,.ccard,.codecard,.tabs,.tabbar,.map-sheet,.map-top,.leaflet-container,.list,.drop,.tbl,.lrow,.alert,.strava,.bigstat,section,header,nav,aside,main';
   const MAX_VOICE_S = 60;
   const STATUS = { new: 'Nowe', planned: 'Zaplanowane', progress: 'W trakcie', done: 'Zrobione', rejected: 'Odrzucone' };
@@ -133,13 +134,13 @@ window.CCFeedback = (() => {
       const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
       voice = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
       if (voice.length > 900000) { voice = null; toast('Nagranie jest za długie', 'err'); }
-      btn.textContent = '🎙️ Nagraj ponownie'; btn.classList.remove('rec');
+      btn.innerHTML = ic('mic') + 'Nagraj ponownie'; btn.classList.remove('rec');
       info.innerHTML = voice ? `<audio controls src="${voice}"></audio><small>${voiceS} s</small> <button type="button" class="link" data-delvoice>Usuń</button>` : '';
       $('[data-delvoice]', info)?.addEventListener('click', () => { voice = null; info.innerHTML = ''; });
       rec = null;
     };
     rec.start(1000);
-    btn.textContent = '⏹ Zakończ nagrywanie'; btn.classList.add('rec');
+    btn.innerHTML = ic('stop') + 'Zakończ nagrywanie'; btn.classList.add('rec');
     recT = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); info.innerHTML = `<span class="fbk-recdot"></span> Nagrywam… ${s} s / ${MAX_VOICE_S} s`; if (s >= MAX_VOICE_S) rec?.stop(); }, 250);
   }
 
@@ -161,9 +162,9 @@ window.CCFeedback = (() => {
     b.className = 'backdrop fbk-sheet';
     b.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Zgłoś uwagę"><div class="grab"></div>
       <h2>Zgłoś uwagę o aplikacji</h2>
-      <div class="fbk-target">🎯 <span>${esc(label)}</span> <button type="button" class="link" data-repick>Zmień</button></div>
+      <div class="fbk-target"><span>${esc(label)}</span> <button type="button" class="link" data-repick>Zmień</button></div>
       <label class="field"><span>Co nie działa albo co zmienić?</span><textarea data-note maxlength="4000" placeholder="np. Na mapie nie widzę Piotra, chociaż ma włączoną lokalizację"></textarea></label>
-      <div class="fbk-tools"><button type="button" class="btn sm" data-draw>✏️ Narysuj</button><button type="button" class="btn sm" data-voice>🎙️ Nagraj głos</button></div>
+      <div class="fbk-tools"><button type="button" class="btn sm" data-draw>${ic('pencil')}Narysuj</button><button type="button" class="btn sm" data-voice>${ic('mic')}Nagraj głos</button></div>
       <div class="fbk-pad" hidden><canvas width="900" height="560"></canvas>
         <div class="fbk-padbar"><button type="button" data-color="#FF3B30" class="on" style="--c:#FF3B30" aria-label="Czerwony"></button><button type="button" data-color="#007AFF" style="--c:#007AFF" aria-label="Niebieski"></button><button type="button" data-color="#000" style="--c:#000" aria-label="Czarny"></button><span style="flex:1"></span><button type="button" class="link" data-undo>Cofnij</button><button type="button" class="link" data-clear>Wyczyść</button></div></div>
       <div class="fbk-voice"></div>
@@ -192,7 +193,7 @@ window.CCFeedback = (() => {
       e.target.disabled = true; e.target.textContent = 'Wysyłam…';
       try {
         await api('/api/feedback', { body: { app, page: location.pathname.split('/').slice(-2).join('/') + location.hash, title: screenName(), target: label, note, drawing, voice, voiceSeconds: voice ? voiceS : null, campId: opts.campId || null } });
-        close(); toast('Dziękujemy! Uwaga trafiła do twórcy aplikacji ✓');
+        close(); toast('Dziękujemy! Uwaga trafiła do twórcy aplikacji.');
       } catch (err) { toast(err.message, 'err'); e.target.disabled = false; e.target.textContent = 'Wyślij'; }
     };
     setTimeout(() => $('[data-note]', b).focus(), 250);
@@ -204,7 +205,7 @@ window.CCFeedback = (() => {
     el.innerHTML = '<p class="sub">Ładowanie…</p>';
     try {
       const list = await api('/api/feedback/mine');
-      el.innerHTML = list.length ? `<div class="list">${list.map((f) => `<div class="row"><div class="grow"><b>${esc(f.note || f.target || 'Uwaga')}</b><div class="sub">${esc(f.target || '')} · ${ago(f.createdAt)}</div>${f.reply ? `<div class="fbk-reply">💬 ${esc(f.reply)}</div>` : ''}${f.status === 'rejected' && f.reason ? `<div class="fbk-reply">${esc(f.reason)}</div>` : ''}</div><span class="fbstat ${f.status}">${STATUS[f.status] || f.status}</span></div>`).join('')}</div>` : '<p class="sub">Nie wysłałeś jeszcze żadnych uwag.</p>';
+      el.innerHTML = list.length ? `<div class="list">${list.map((f) => `<div class="row"><div class="grow"><b>${esc(f.note || f.target || 'Uwaga')}</b><div class="sub">${esc(f.target || '')} · ${ago(f.createdAt)}</div>${f.reply ? `<div class="fbk-reply">${esc(f.reply)}</div>` : ''}${f.status === 'rejected' && f.reason ? `<div class="fbk-reply">${esc(f.reason)}</div>` : ''}</div><span class="fbstat ${f.status}">${STATUS[f.status] || f.status}</span></div>`).join('')}</div>` : '<p class="sub">Nie wysłałeś jeszcze żadnych uwag.</p>';
     } catch (e) { el.innerHTML = `<p class="sub">${esc(e.message)}</p>`; }
   }
 

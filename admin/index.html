@@ -26,13 +26,15 @@
 
 <div id="shell" class="shell" hidden>
   <aside class="side">
-    <a href="#" class="brand"><img src="../img/logo.png" alt="Bartas Cycling Camp"></a>
+    <div class="sidetop"><a href="#" class="brand"><img src="../img/logo.png" alt="Bartas Cycling Camp"></a><button class="btn sm navtoggle" id="navToggle" aria-expanded="false"><span id="navCur">Obozy</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div class="sidebody">
     <nav id="campNav"></nav>
-    <button class="btn sm newcamp" id="newCamp">＋ Nowy obóz</button>
+    <button class="btn sm newcamp" id="newCamp"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nowy obóz</button>
     <div class="side-foot">
       <label class="arch"><input type="checkbox" id="showArch"> Pokaż archiwalne</label>
-      <button class="btn sm fbk-open" id="fbOpen">💬 Zgłoś uwagę o aplikacji</button>
+      <button class="btn sm fbk-open" id="fbOpen">Zgłoś uwagę o aplikacji</button>
       <div class="who"><span id="whoName"></span><button class="link" id="logout">Wyloguj</button></div>
+    </div>
     </div>
   </aside>
   <main class="main" id="main"></main>
