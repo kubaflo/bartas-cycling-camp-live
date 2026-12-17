@@ -1,0 +1,510 @@
+/* Participant app */
+const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, baseLayers, riderIcon, toast } = CC;
+const KIND_ICON = { route: '🗺️', morning: '☀️', summary: '🏁', sos: '🆘', info: '📣', weather: '🌦️', regroup: '🔁', coffee: '☕', meeting: '⏰' };
+const COVERS = ['roque', 'fataga', 'soria', 'temisas', 'nieves', 'guayadeque', 'ayagaures', 'artenara', 'tunte', 'group'].map((n) => `../img/${n}.webp`);
+const ls = localStorage;
+
+const S = {
+  token: ls.ccToken || null, data: null, notifs: [], live: new Map(), routes: new Map(), es: null,
+  riding: ls.ccRiding === '1', keepAwake: ls.ccAwake !== '0', watch: null, queue: JSON.parse(ls.ccQueue || '[]'),
+  lastQueued: null, lastSent: 0, myPos: null, battery: null, wake: null, map: null, todayKm: 0,
+};
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+const call = (p, o = {}) => api(p, { ...o, token: S.token }).catch((e) => { if (e.status === 401 && S.token) leave(true); throw e; });
+
+// ---------- boot ----------
+if ('serviceWorker' in navigator) /* no service worker in the demo */
+navigator.getBattery?.().then((b) => (S.battery = b)).catch(() => {});
+
+async function boot() {
+  const jm = location.hash.match(/^#join\/([A-Z0-9-]+)/i);
+  if (jm && !S.token) $('#codeIn').value = jm[1].toUpperCase();
+  if (!S.token) return showJoin();
+  try { await refresh(); } catch (e) { if (!S.data) { toast(e.message, 'err'); return; } }
+  $('#join').hidden = true; $('#screens').hidden = false; $('#tabbar').hidden = false;
+  connect();
+  loadNotifs();
+  call('/api/live').then((l) => { S.live = new Map(l.positions.map((p) => [p.id, p])); S.liveDay = l.day; if (S.screen === 'today') updateRideInfo(), renderToday(); }).catch(() => {});
+  if (S.riding) startRide(true);
+  if (location.hash.startsWith('#join')) location.hash = '#today';
+  route();
+  const q = location.hash.match(/strava=(\w+)/);
+  if (q) toast(q[1] === 'ok' ? 'Połączono ze Stravą ✓' : q[1] === 'denied' ? 'Nie udzielono zgody w Stravie' : 'Nie udało się połączyć ze Stravą', q[1] === 'ok' ? '' : 'err');
+}
+async function refresh() {
+  S.data = await call('/api/me');
+  setBadge(S.data.unread);
+}
+
+// ---------- join ----------
+function showJoin() {
+  $('#join').hidden = false; $('#screens').hidden = true; $('#tabbar').hidden = true;
+  setTimeout(() => $('#codeIn').focus(), 300);
+}
+let joinCamp = null;
+$('#codeIn').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); $('#joinErr').textContent = ''; });
+$('#backBtn').onclick = () => { $('#step2').hidden = true; $('#step1').hidden = false; joinCamp = null; };
+$('#joinForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const err = $('#joinErr'); err.textContent = '';
+  const code = $('#codeIn').value;
+  try {
+    if (!joinCamp) {
+      if (code.length < 8) { err.textContent = 'Kod ma 8 znaków'; return; }
+      joinCamp = (await api('/api/join', { body: { code } })).camp;
+      $('#joinCamp').innerHTML = `<img src="${esc(joinCamp.cover)}" alt=""><div><b>${esc(joinCamp.name)}</b>${dateRange(joinCamp.startDate, joinCamp.endDate)}</div>`;
+      $('#step1').hidden = true; $('#step2').hidden = false; $('#nameIn').value = ls.ccName || ''; $('#nameIn').focus();
+      return;
+    }
+    const name = $('#nameIn').value.trim();
+    if (name.length < 2) { err.textContent = 'Podaj imię'; return; }
+    const r = await api('/api/join', { body: { code, name } });
+    S.token = ls.ccToken = r.token; ls.ccName = name;
+    location.hash = '#today';
+    boot();
+  } catch (e) { err.textContent = e.message; }
+};
+
+function leave(expired) {
+  stopRide();
+  S.es?.close();
+  ['ccToken', 'ccRiding', 'ccQueue'].forEach((k) => ls.removeItem(k));
+  S.token = null; S.data = null; S.queue = []; S.live.clear(); S.routes.clear();
+  if (expired) toast('Twój dostęp wygasł — dołącz ponownie kodem', 'err');
+  location.hash = '';
+  showJoin();
+}
+
+// ---------- router ----------
+const SCREENS = { today: renderToday, plan: renderPlan, day: renderDay, route: renderRoute, map: renderMap, notif: renderNotif, group: renderGroup, more: renderMore };
+const TAB_OF = { day: 'plan', route: 'plan', more: 'today' };
+window.addEventListener('hashchange', route);
+function route() {
+  if (!S.data) return;
+  const [, name = 'today', arg] = location.hash.match(/^#(\w+)(?:\/([^?]+))?/) || [];
+  const fn = SCREENS[name] || renderToday;
+  const id = SCREENS[name] ? name : 'today';
+  $$('.scr').forEach((s) => s.classList.toggle('on', s.id === 's-' + id));
+  $$('#tabbar button').forEach((b) => b.classList.toggle('on', b.dataset.tab === (TAB_OF[id] || id)));
+  S.screen = id;
+  fn(arg);
+}
+$$('#tabbar button').forEach((b) => (b.onclick = () => {
+  const t = b.dataset.tab;
+  if (location.hash === '#' + t) $('#s-' + t)?.scrollTo({ top: 0, behavior: 'smooth' }); else location.hash = '#' + t;
+}));
+const back = (fallback) => `<button class="back" onclick="history.length > 1 ? history.back() : (location.hash='${fallback}')">${fallback === '#today' ? 'Dziś' : 'Trasy'}</button>`;
+
+// ---------- helpers ----------
+const dayInfo = (n) => S.data.days.find((d) => d.day === n) || { day: n };
+const routesOf = (n) => S.data.routes.filter((r) => r.day === n).sort((a, b) => a.variant - b.variant);
+const coverOf = (n) => dayInfo(n).cover || COVERS[(n - 1) % COVERS.length];
+const allDays = () => [...new Set([...S.data.days.map((d) => d.day), ...S.data.routes.map((r) => r.day)])].sort((a, b) => a - b);
+const recentChange = (r) => r.version > 1 && Date.now() - r.updatedAt < 48 * 3600e3;
+const avatar = (p, size = 34) => `<span class="av" style="background:${p.color};width:${size}px;height:${size}px;font-size:${Math.round(size * .37)}px">${esc(initials(p.name))}</span>`;
+
+function vcard(r) {
+  return `<div class="vcard ${recentChange(r) ? 'changed' : ''}" onclick="location.hash='#route/${r.id}'">
+    <div class="h"><b>${esc(r.title)}</b><span class="vnum">${recentChange(r) ? 'ZMIENIONA · ' : ''}W${r.variant}</span></div>
+    <div class="stats"><div class="stat"><b class="num">${r.km}</b><small>km</small></div><div class="stat"><b class="num">${r.gain}</b><small>m w górę</small></div><div class="stat"><b class="num">${r.maxEle ?? '—'}</b><small>m n.p.m. max</small></div></div>
+    <div class="pf">${profileSvg(r.profile, { h: 56, w: 400 })}</div></div>`;
+}
+
+// ---------- today ----------
+function renderToday() {
+  const { camp, me } = S.data;
+  const t = camp.today;
+  const n = t.during ? t.day : t.day < 1 ? (allDays()[0] || 1) : allDays().at(-1) || 1;
+  const d = dayInfo(n), rs = routesOf(n);
+  const riders = [...S.live.values()].filter((p) => p.ts && Date.now() - p.ts < 10 * 60000).length;
+  const status = t.during ? `Dzień ${t.day} z ${t.length} · ${fmtDay(camp.startDate, t.day)}` : t.day < 1 ? `Start za ${1 - t.day} ${1 - t.day === 1 ? 'dzień' : 'dni'} · ${dateRange(camp.startDate, camp.endDate)}` : 'Obóz zakończony';
+  $('#s-today').innerHTML = `
+    <div class="topline"><img src="../img/logo.png" alt="Bartas Cycling Camp"><button class="avbtn" style="background:${me.color}" onclick="location.hash='#more'" aria-label="Profil i ustawienia">${esc(initials(me.name))}</button></div>
+    <h1 class="lt">${t.during ? 'Dziś' : t.day < 1 ? 'Już niedługo' : 'Dzięki za jazdę!'}<small>${esc(camp.name)}</small></h1>
+    <div class="hero" style="background-image:url('${esc(coverOf(n))}')"><div class="k">${status}</div><h2>${esc(d.title || (d.rest ? 'Dzień odpoczynku' : 'Dzień ' + n))}</h2>${d.note ? `<p>${esc(d.note)}</p>` : ''}
+      <div class="chips">${camp.meetingTime && !d.rest ? `<span class="chip">⏰ Zbiórka ${esc(camp.meetingTime)}</span>` : ''}${camp.meetingPoint ? `<span class="chip">📍 ${esc(camp.meetingPoint)}</span>` : ''}</div></div>
+    ${rideCard()}
+    ${!S.riding && isIOS && !isStandalone ? `<div class="hint"><b>Dodaj aplikację do ekranu początkowego</b> — Udostępnij <span aria-hidden="true">⎋</span> → „Do ekranu początkowego”. Wtedy dostaniesz powiadomienia o zmianach tras.</div>` : ''}
+    ${rs.length ? `<div class="sec-h">${t.during ? 'Warianty na dziś' : `Dzień ${n} — warianty`}</div><div class="vcards">${rs.map(vcard).join('')}</div>` : ''}
+    <div class="quick">
+      <button class="qbtn" onclick="location.hash='#map'"><span class="e">🗺️</span><div><b>Mapa grupy</b><small>${riders ? `${riders} ${riders === 1 ? 'osoba' : 'osób'} na trasie` : 'nikt teraz nie jedzie'}</small></div></button>
+      <button class="qbtn" onclick="location.hash='#notif'"><span class="e">📣</span><div><b>Wiadomości</b><small>${S.data.unread ? `${S.data.unread} nowe` : 'brak nowych'}</small></div></button>
+      ${camp.emergencyPhone ? `<a class="qbtn" href="tel:${esc(camp.emergencyPhone)}" style="color:inherit"><span class="e">📞</span><div><b>Organizator</b><small>${esc(camp.emergencyPhone)}</small></div></a>` : `<button class="qbtn" onclick="location.hash='#group'"><span class="e">🏆</span><div><b>Ranking</b><small>kilometry grupy</small></div></button>`}
+      <button class="qbtn sos" onclick="sosSheet()"><span class="e">🆘</span><div><b>SOS</b><small>wezwij pomoc</small></div></button>
+    </div>`;
+  $('#rideBtn')?.addEventListener('click', () => (S.riding ? stopRide() : startRide()));
+}
+function rideCard() {
+  if (S.riding) {
+    const sent = S.lastSent ? ago(S.lastSent) : 'czekam na GPS…';
+    return `<div class="ride on" id="ride"><div class="ic">🚴</div><div class="grow"><b>Jedziesz — grupa Cię widzi</b><small id="rideInfo">${S.myPos ? `dokładność ${Math.round(S.myPos.acc)} m · wysłano ${sent}` : 'szukam sygnału GPS…'}${!navigator.onLine && S.queue.length ? ` · brak zasięgu, ${S.queue.length} pkt czeka` : ''}</small></div><button class="btn sm" id="rideBtn">Stop</button></div>`;
+  }
+  return `<div class="ride" id="ride"><div class="ic">📍</div><div class="grow"><b>Ruszasz?</b><small>Udostępnij lokalizację grupie i organizatorowi na czas jazdy</small></div><button class="btn pri sm" id="rideBtn">Start</button></div>`;
+}
+function updateRideInfo() {
+  const r = $('#ride'); if (!r || S.screen !== 'today') return;
+  r.outerHTML = rideCard();
+  $('#rideBtn')?.addEventListener('click', () => (S.riding ? stopRide() : startRide()));
+}
+
+// ---------- plan / day ----------
+function renderPlan() {
+  const { camp } = S.data;
+  const days = allDays();
+  $('#s-plan').innerHTML = `<h1 class="lt">Trasy<small>${esc(camp.name)} · ${dateRange(camp.startDate, camp.endDate)}</small></h1>
+    ${days.map((n) => {
+      const d = dayInfo(n), rs = routesOf(n);
+      const kms = rs.map((r) => r.km);
+      const today = camp.today.during && camp.today.day === n;
+      return `<div class="daytile ${today ? 'today' : ''} ${camp.today.day > n ? 'past' : ''}" style="background-image:url('${esc(coverOf(n))}')" onclick="location.hash='#day/${n}'">
+        ${today ? '<span class="tag">DZIŚ</span>' : rs.some(recentChange) ? '<span class="tag">ZMIANA</span>' : ''}
+        <div class="grow"><div class="k">Dzień ${n} · ${fmtDay(camp.startDate, n)}</div><b>${esc(d.title || (d.rest ? 'Odpoczynek' : 'Dzień ' + n))}</b>
+        <small>${rs.length ? `${rs.length} ${rs.length === 1 ? 'wariant' : rs.length < 5 ? 'warianty' : 'wariantów'} · ${Math.min(...kms)}${kms.length > 1 ? '–' + Math.max(...kms) : ''} km` : d.rest ? 'dzień wolny' : 'trasa wkrótce'}</small></div></div>`;
+    }).join('') || '<div class="empty"><div class="e">🗺️</div>Organizator jeszcze nie dodał tras.</div>'}`;
+}
+function renderDay(arg) {
+  const n = +arg, d = dayInfo(n), rs = routesOf(n), { camp } = S.data;
+  $('#s-day').innerHTML = `<div class="navbar">${back('#plan')}<span></span></div>
+    <div class="hero" style="background-image:url('${esc(coverOf(n))}');margin-top:8px"><div class="k">Dzień ${n} · ${fmtDay(camp.startDate, n)}</div><h2>${esc(d.title || 'Dzień ' + n)}</h2>${d.note ? `<p>${esc(d.note)}</p>` : ''}</div>
+    <div class="vcards">${rs.map(vcard).join('') || '<div class="empty">Brak trasy na ten dzień.</div>'}</div>`;
+}
+
+// ---------- route ----------
+async function getRoute(id) {
+  const cached = S.routes.get(id);
+  const sum = S.data.routes.find((r) => r.id === id);
+  if (cached && (!sum || cached.version === sum.version)) return cached;
+  const r = await call(`/api/routes/${id}`);
+  S.routes.set(id, r);
+  return r;
+}
+async function renderRoute(arg) {
+  const el = $('#s-route');
+  const id = +arg;
+  const sum = S.data.routes.find((r) => r.id === id);
+  if (!sum) { el.innerHTML = `<div class="navbar">${back('#plan')}</div><div class="empty">Tej trasy już nie ma.</div>`; return; }
+  el.innerHTML = `<div class="navbar">${back('#plan')}<span class="ttl">Dzień ${sum.day} · W${sum.variant}</span><span style="width:60px"></span></div><div class="empty">Ładowanie…</div>`;
+  let r;
+  try { r = await getRoute(id); } catch (e) { el.querySelector('.empty').textContent = e.message; return; }
+  if (S.screen !== 'route') return;
+  const changeNote = S.notifs.find((n) => n.routeId === id && n.kind === 'route');
+  el.innerHTML = `<div class="navbar">${back('#plan')}<span class="ttl">Dzień ${r.day} · W${r.variant}</span><span style="width:60px"></span></div>
+    <h1 class="lt" style="margin-top:6px;font-size:28px">${esc(r.title)}</h1>
+    ${r.version > 1 ? `<div class="changed-box"><b>Trasa zmieniona · wersja ${r.version}</b>${changeNote ? esc(changeNote.body) : 'Organizator wgrał nową wersję.'} <small>${ago(r.updatedAt)}</small></div>` : ''}
+    <div class="rmap" id="rmap"></div>
+    <div class="rstats"><div class="stat"><b class="num">${r.km}</b><small>km</small></div><div class="stat"><b class="num">${r.gain}</b><small>m ↑</small></div><div class="stat"><b class="num">${r.maxEle ?? '—'}</b><small>max m</small></div><div class="stat"><b class="num">${r.loop ? '↻' : '→'}</b><small>${r.loop ? 'pętla' : 'w jedną'}</small></div></div>
+    <div class="rprof">${profileSvg(r.profile, { h: 120, marks: r.wpts, km: r.km })}</div>
+    <div class="btnrow"><button class="btn" id="gpxBtn">⬇︎ GPX do licznika</button>${r.stravaRoute ? `<a class="btn" href="${esc(r.stravaRoute)}" target="_blank" rel="noopener">Strava ↗</a>` : ''}</div>
+    ${r.wpts.length ? `<div class="sec-h">Na trasie</div><div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row tap" data-ll="${w.lat},${w.lon}"><span class="wpi" style="background:${c}">${ic}</span><div class="grow">${esc(w.name)}<div class="sub">${l}${w.desc ? ' · ' + esc(w.desc) : ''}</div></div><span class="sub num">${w.km} km</span></div>`; }).join('')}</div>` : ''}
+    <p class="sec-f" style="margin-top:0">Plik GPX zaimportujesz do Garmina, Wahoo, Komoota lub telefonu. Aplikacja nie łączy się z licznikiem — lokalizację wysyła telefon.</p>`;
+  const map = L.map('rmap', { zoomControl: false, attributionControl: false });
+  const bl = baseLayers(L); bl['Teren'].addTo(map);
+  const line = L.polyline(r.track.map((p) => [p[0], p[1]]), { color: '#FF5A1F', weight: 5 }).addTo(map);
+  L.circleMarker([r.track[0][0], r.track[0][1]], { radius: 7, color: '#fff', weight: 3, fillColor: '#34C759', fillOpacity: 1 }).addTo(map);
+  r.wpts.forEach((w) => { const [ic, c] = wpInfo(w); L.marker([w.lat, w.lon], { icon: L.divIcon({ className: 'wp-ic', html: `<div class="wp" style="--c:${c}">${ic}</div>`, iconSize: [26, 26] }) }).addTo(map).bindTooltip(esc(w.name)); });
+  map.fitBounds(line.getBounds(), { padding: [16, 16] });
+  $$('[data-ll]', el).forEach((row) => (row.onclick = () => { map.setView(row.dataset.ll.split(',').map(Number), 15); $('#rmap').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+  $('#gpxBtn').onclick = async () => {
+    try {
+      const res = await fetch(`/api/routes/${id}/gpx`, { headers: { Authorization: 'Bearer ' + S.token } });
+      if (!res.ok) throw new Error('Nie udało się pobrać pliku');
+      const blob = await res.blob();
+      const name = (res.headers.get('content-disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'trasa.gpx';
+      const file = new File([blob], name, { type: 'application/gpx+xml' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: r.title });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+    } catch (e) { if (e.name !== 'AbortError') toast(e.message, 'err'); }
+  };
+}
+
+// ---------- live map ----------
+async function renderMap() {
+  const sc = $('#s-map');
+  if (!S.map) {
+    const map = L.map('liveMap', { zoomControl: false, attributionControl: false });
+    const bl = baseLayers(L);
+    S.layerIdx = 0; S.layerList = Object.values(bl); S.layerList[0].addTo(map);
+    S.map = { map, markers: new Map(), me: null, routeLayer: L.layerGroup().addTo(map), fitted: false };
+    $('.map-ctrls', sc).className = 'map-ctrls glass';
+    $('.map-ctrls', sc).innerHTML = `<button id="mFit" aria-label="Pokaż całą grupę"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button id="mMe" aria-label="Moja pozycja"><svg viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z"/></svg></button><button id="mLayer" aria-label="Zmień mapę"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></button>`;
+    $('#mFit').onclick = () => fitGroup(true);
+    $('#mMe').onclick = () => locateMe();
+    $('#mLayer').onclick = () => { S.layerList[S.layerIdx].remove(); S.layerIdx = (S.layerIdx + 1) % S.layerList.length; S.layerList[S.layerIdx].addTo(map); };
+  }
+  setTimeout(() => S.map.map.invalidateSize(), 50);
+  try {
+    const live = await call('/api/live');
+    S.live = new Map(live.positions.map((p) => [p.id, p]));
+    S.liveDay = live.day;
+    S.map.routeLayer.clearLayers();
+    const colors = ['#FF5A1F', '#7048e8', '#1971c2', '#2f9e44'];
+    for (const [i, r] of live.routes.entries()) {
+      const full = await getRoute(r.id);
+      L.polyline(full.track.map((p) => [p[0], p[1]]), { color: colors[i % 4], weight: 5, opacity: .8 }).bindTooltip(`W${full.variant}: ${esc(full.title)}`).addTo(S.map.routeLayer);
+    }
+  } catch (e) { /* offline: keep last state */ }
+  drawLive();
+  if (!S.map.fitted) { fitGroup(false); S.map.fitted = true; }
+  if (!S.riding && !S.myPos) locateMe(true);
+}
+function fitGroup(animate) {
+  if (!S.map) return;
+  const pts = [...S.live.values()].filter((p) => p.lat != null).map((p) => [p.lat, p.lon]);
+  if (S.myPos) pts.push([S.myPos.lat, S.myPos.lon]);
+  const b = L.latLngBounds(pts);
+  S.map.routeLayer.eachLayer((l) => b.extend(l.getBounds()));
+  const sh = $('#mapSheet').offsetHeight || 0;
+  if (b.isValid()) S.map.map.fitBounds(b, { paddingTopLeft: [30, 70], paddingBottomRight: [60, sh + 110], maxZoom: 15, animate });
+  else S.map.map.setView([27.93, -15.6], 10);
+}
+function locateMe(quiet) {
+  if (S.myPos) { S.map?.map.setView([S.myPos.lat, S.myPos.lon], 15); return; }
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition((p) => { setMyPos(p); if (!quiet) S.map?.map.setView([S.myPos.lat, S.myPos.lon], 15); }, () => { if (!quiet) toast('Brak dostępu do lokalizacji — sprawdź ustawienia', 'err'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+function distKm(a, b) {
+  const R = 6371, r = (x) => (x * Math.PI) / 180;
+  const s = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+function drawLive() {
+  if (!S.map || S.screen !== 'map') return;
+  const { map, markers } = S.map;
+  const meId = S.data.me.id;
+  const list = [...S.live.values()].map((p) => ({ ...p, stale: p.ts ? (Date.now() - p.ts) / 60000 > 10 : true }));
+  const seen = new Set();
+  for (const p of list) {
+    if (p.lat == null) continue;
+    seen.add(p.id);
+    let m = markers.get(p.id);
+    const icon = riderIcon(L, p, { me: p.id === meId, stale: p.stale });
+    if (!m) { m = L.marker([p.lat, p.lon], { icon, zIndexOffset: p.id === meId ? 1000 : 0 }).addTo(map); markers.set(p.id, m); }
+    else { m.setLatLng([p.lat, p.lon]); m.setIcon(icon); }
+    m.bindPopup(`<b>${esc(p.name)}</b>${p.role === 'staff' ? ' · obsługa' : ''}<br>${ago(p.ts)}${p.speed != null && !p.stale ? ` · ${Math.round(p.speed * 3.6)} km/h` : ''}${p.battery != null ? ` · 🔋 ${Math.round(p.battery * 100)}%` : ''}`);
+  }
+  for (const [id, m] of markers) if (!seen.has(id)) { m.remove(); markers.delete(id); }
+  if (S.myPos && !S.live.get(meId)) {
+    if (!S.map.me) S.map.me = L.marker([S.myPos.lat, S.myPos.lon], { icon: L.divIcon({ className: '', html: '<div class="me-dot"></div>', iconSize: [18, 18] }) }).addTo(map);
+    else S.map.me.setLatLng([S.myPos.lat, S.myPos.lon]);
+  } else if (S.map.me && S.live.get(meId)) { S.map.me.remove(); S.map.me = null; }
+
+  const active = list.filter((p) => !p.stale).length;
+  $('.map-top').innerHTML = `<div class="map-title glass"><span class="dot ${active ? 'live' : ''}" style="${active ? '' : 'background:#8E8E93'}"></span>${S.liveDay?.during ? `Dzień ${S.liveDay.day}` : 'Grupa'} · ${active} na trasie</div>`;
+  const from = S.myPos;
+  list.sort((a, b) => (from ? distKm(from, a) - distKm(from, b) : (b.ts || 0) - (a.ts || 0)));
+  const sheet = $('#mapSheet'); sheet.classList.add('map-sheet', 'glass');
+  sheet.innerHTML = `<div class="sharebar"><span class="grip"></span><div class="grow">${S.riding ? '🟢 Udostępniasz lokalizację' : '⚪️ Nie udostępniasz lokalizacji'}</div><button class="btn sm ${S.riding ? '' : 'pri'}" id="mRide">${S.riding ? 'Stop' : 'Start'}</button></div>` +
+    (list.length ? list.map((p) => `<div class="mrow ${p.stale ? 'stale' : ''}" data-id="${p.id}">${avatar(p)}<div class="grow"><b>${esc(p.name)}${p.id === meId ? ' (Ty)' : ''}</b><small>${p.stale ? '⚠︎ brak sygnału · ' + ago(p.ts) : ago(p.ts) + (p.speed != null ? ` · ${Math.round(p.speed * 3.6)} km/h` : '')}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}</small></div>${from && p.id !== meId ? `<span class="dist">${distKm(from, p).toFixed(1)} km</span>` : ''}</div>`).join('')
+      : '<div class="mrow"><div class="grow"><small>Nikt jeszcze nie udostępnia lokalizacji. Gdy uczestnicy naciśną Start, zobaczysz ich tutaj.</small></div></div>');
+  $('#mRide').onclick = (e) => { e.stopPropagation(); S.riding ? stopRide() : startRide(); };
+  $('.sharebar', sheet).onclick = () => sheet.classList.toggle('open');
+  $$('.mrow[data-id]', sheet).forEach((r) => (r.onclick = () => { const p = S.live.get(+r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openPopup(); } }));
+}
+setInterval(() => { if (S.screen === 'map') drawLive(); }, 20000);
+
+// ---------- location sharing ----------
+function setMyPos(p) {
+  S.myPos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, speed: p.coords.speed, heading: p.coords.heading, ts: p.timestamp || Date.now() };
+}
+async function startRide(resume) {
+  if (!navigator.geolocation) return toast('Ten telefon nie udostępnia lokalizacji', 'err');
+  S.riding = true; ls.ccRiding = '1';
+  if (!S.data.me.sharing) { await call('/api/me', { method: 'PATCH', body: { sharing: true } }).catch(() => {}); S.data.me.sharing = true; }
+  S.watch = navigator.geolocation.watchPosition(onPos, (err) => {
+    if (err.code === 1) { toast('Zezwól na dostęp do lokalizacji w ustawieniach przeglądarki', 'err'); stopRide(); }
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  if (S.keepAwake) wakeLock();
+  if (!resume) toast('Start! Grupa i organizator widzą Twoją pozycję');
+  updateRideInfo(); if (S.screen === 'map') drawLive();
+}
+function stopRide() {
+  if (S.watch != null) navigator.geolocation.clearWatch(S.watch);
+  S.watch = null; S.riding = false; ls.ccRiding = '0';
+  flush();
+  S.wake?.release?.().catch(() => {}); S.wake = null;
+  updateRideInfo(); if (S.screen === 'map') drawLive();
+}
+function onPos(p) {
+  setMyPos(p);
+  const x = { ...S.myPos, battery: S.battery ? +S.battery.level.toFixed(2) : null };
+  const last = S.lastQueued;
+  const moved = last ? distKm(last, x) * 1000 : Infinity;
+  if (x.acc > 100 && last) return; // ignore poor fixes once we have a good one
+  if (!last || moved > 15 || x.ts - last.ts > 20000) {
+    S.queue.push(x); S.lastQueued = x;
+    if (S.queue.length > 2000) S.queue.splice(0, S.queue.length - 2000);
+    ls.ccQueue = JSON.stringify(S.queue);
+  }
+  if (Date.now() - S.lastSent > 10000) flush();
+  const me = S.live.get(S.data.me.id);
+  S.live.set(S.data.me.id, { ...(me || { id: S.data.me.id, name: S.data.me.name, color: S.data.me.color }), ...x, ts: Date.now() });
+  if (S.screen === 'map') drawLive();
+  updateRideInfo();
+}
+let flushing = false;
+async function flush() {
+  if (flushing || !S.queue.length || !S.token) return;
+  flushing = true;
+  const batch = S.queue.slice(0, 500);
+  try {
+    await call('/api/me/position', { body: { points: batch } });
+    S.queue.splice(0, batch.length); ls.ccQueue = JSON.stringify(S.queue);
+    S.lastSent = Date.now();
+  } catch (e) { S.lastSent = Date.now() - 5000; /* retry soon; points stay queued offline */ }
+  flushing = false;
+  if (S.queue.length && navigator.onLine) setTimeout(flush, 2000);
+}
+window.addEventListener('online', flush);
+setInterval(() => { if (S.riding) { flush(); updateRideInfo(); } }, 15000);
+async function wakeLock() { try { S.wake = await navigator.wakeLock?.request('screen'); } catch { /* not supported */ } }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { if (S.riding && S.keepAwake) wakeLock(); flush(); if (S.data) { refresh().then(() => route()).catch(() => {}); loadNotifs(); } if (!S.es || S.es.readyState === 2) connect(); }
+  else flush();
+});
+
+// ---------- live stream ----------
+function connect() {
+  S.es?.close();
+  const es = new EventSource(`/api/stream?token=${encodeURIComponent(S.token)}`);
+  S.es = es;
+  es.addEventListener('position', (e) => { const p = JSON.parse(e.data); S.live.set(p.id, p); if (S.screen === 'map') drawLive(); });
+  es.addEventListener('hidden', (e) => { S.live.delete(JSON.parse(e.data).id); if (S.screen === 'map') drawLive(); });
+  es.addEventListener('left', (e) => { S.live.delete(JSON.parse(e.data).id); if (S.screen === 'map') drawLive(); });
+  es.addEventListener('notification', async (e) => {
+    const n = JSON.parse(e.data);
+    const item = { id: n.id, kind: n.kind, title: n.title, body: n.body, routeId: n.route_id, urgent: !!n.urgent, sender: n.sender, createdAt: n.created_at, read: false };
+    S.notifs.unshift(item);
+    if (n.kind === 'route') { await refresh().catch(() => {}); S.routes.delete(n.route_id); }
+    if (S.screen === 'notif') { markRead([n.id]); renderNotif(); } else { S.data.unread++; setBadge(S.data.unread); banner(item); }
+    if (['today', 'plan', 'day', 'route'].includes(S.screen)) route();
+  });
+  es.addEventListener('route', async () => { await refresh().catch(() => {}); if (['today', 'plan', 'day'].includes(S.screen)) route(); });
+  es.addEventListener('plan', async () => { await refresh().catch(() => {}); if (['today', 'plan', 'day'].includes(S.screen)) route(); });
+  es.addEventListener('camp', async () => { await refresh().catch(() => {}); if (S.screen === 'today') route(); });
+  es.onerror = () => { if (es.readyState === 2) setTimeout(connect, 5000); };
+}
+
+function banner(n) {
+  const b = $('#banner');
+  b.className = 'banner' + (n.urgent ? ' urgent' : '');
+  b.innerHTML = `<img src="../img/icon-192.png" alt=""><div class="grow"><b>${esc(n.title)}</b>${esc(n.body).slice(0, 140)}</div>`;
+  b.hidden = false;
+  b.onclick = () => { b.hidden = true; location.hash = n.routeId ? `#route/${n.routeId}` : '#notif'; };
+  clearTimeout(b._t); b._t = setTimeout(() => (b.hidden = true), n.urgent ? 12000 : 6000);
+  if (navigator.vibrate) navigator.vibrate(n.urgent ? [300, 100, 300] : 80);
+}
+function setBadge(n) { const b = $('#badge'); b.hidden = !n; b.textContent = n > 9 ? '9+' : n; navigator.setAppBadge?.(n || 0).catch?.(() => {}); }
+
+// ---------- notifications ----------
+async function loadNotifs() { try { S.notifs = await call('/api/notifications'); if (S.screen === 'notif') renderNotif(); } catch { /* offline */ } }
+function markRead(ids) { if (ids.length) call('/api/notifications/read', { body: { ids } }).catch(() => {}); }
+function renderNotif() {
+  const pushOn = 'Notification' in window && Notification.permission === 'granted';
+  $('#s-notif').innerHTML = `<h1 class="lt">Wiadomości<small>Od organizatora i automatyczne</small></h1>
+    ${!pushOn ? `<div class="hint"><b>Włącz powiadomienia</b>, żeby wiadomości o zmianach tras i zbiórkach przychodziły także przy zamkniętej aplikacji.${isIOS && !isStandalone ? ' Na iPhonie najpierw dodaj aplikację do ekranu początkowego.' : ''}<br><button class="btn pri sm" style="margin-top:8px" id="pushBtn">Włącz powiadomienia</button></div>` : ''}
+    ${S.notifs.map((n) => `<div class="ncard ${n.urgent ? 'urgent' : !n.read ? 'unread' : ''}"><div class="ni">${KIND_ICON[n.kind] || '📣'}</div><div class="grow"><b>${esc(n.title)}</b><p>${esc(n.body)}</p><small>${n.sender === 'auto' ? 'Automatycznie' : n.sender === 'organizer' ? 'Organizator' : esc(n.sender)} · ${ago(n.createdAt)}</small>
+      ${n.routeId ? `<br><button class="btn sm" onclick="location.hash='#route/${n.routeId}'">Zobacz trasę</button>` : ''}</div></div>`).join('') || '<div class="empty"><div class="e">📭</div>Na razie cisza. Tu pojawią się komunikaty organizatora.</div>'}`;
+  $('#pushBtn')?.addEventListener('click', enablePush);
+  const unread = S.notifs.filter((n) => !n.read).map((n) => n.id);
+  if (unread.length) setTimeout(() => { markRead(unread); S.notifs.forEach((n) => (n.read = true)); S.data.unread = 0; setBadge(0); }, 1200);
+}
+async function enablePush() {
+  try { const sub = await CC.subscribePush(S.data.vapidKey); await call('/api/push', { body: sub }); toast('Powiadomienia włączone ✓'); route(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+// ---------- group & Strava ----------
+async function renderGroup() {
+  const el = $('#s-group');
+  el.innerHTML = `<h1 class="lt">Grupa<small>Kilometry z aplikacji na tym obozie</small></h1><div class="empty">Ładowanie…</div>`;
+  let g;
+  try { g = await call('/api/group'); } catch (e) { el.querySelector('.empty').textContent = e.message; return; }
+  if (S.screen !== 'group') return;
+  const me = g.people.find((p) => p.me);
+  const myPos = g.people.findIndex((p) => p.me) + 1;
+  el.innerHTML = `<h1 class="lt">Grupa<small>${g.people.length} osób · kilometry z aplikacji</small></h1>
+    <div class="bigstat"><div><b class="num">${g.totalKm}</b><small>km razem</small></div><div><b class="num">${me?.km ?? 0}</b><small>Twoje km</small></div><div><b class="num">${me?.km ? myPos + '.' : '—'}</b><small>miejsce</small></div></div>
+    <div class="sec-h">Ranking</div>
+    <div class="list rank">${g.people.map((p, i) => `<div class="row ${p.me ? 'me' : ''}"><span class="pos">${p.km ? i + 1 : '–'}</span>${avatar(p)}<div class="grow"><b>${esc(p.name)}${p.me ? ' (Ty)' : ''}</b><div class="sub">${p.days ? `${p.days} ${p.days === 1 ? 'dzień' : 'dni'} jazdy` : 'jeszcze bez jazdy'}${p.group ? ' · ' + esc(p.group) : ''}${p.strava ? ` · <a href="${esc(p.strava)}" target="_blank" rel="noopener" style="color:#FC4C02">Strava ↗</a>` : ''}</div></div><div class="km">${p.km} km${p.todayKm ? `<small>+${p.todayKm} dziś</small>` : ''}</div></div>`).join('')}</div>
+    ${stravaCard(g)}`;
+  $('#stConnect')?.addEventListener('click', () => { location.href = `/api/strava/connect?token=${encodeURIComponent(S.token)}`; });
+  $('#stSync')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await call('/api/strava/sync', { body: {} }); toast(`Zaimportowano ${r.imported} jazd ze Stravy`); renderGroup(); } catch (err) { toast(err.message, 'err'); e.target.disabled = false; } });
+  $('#stOff')?.addEventListener('click', async () => { if (!confirm('Odłączyć konto Strava?')) return; await call('/api/strava', { method: 'DELETE' }); await refresh(); renderGroup(); });
+}
+const STRAVA_LOGO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M15.4 17.9 13.3 13.7h-3.1l5.2 10.3 5.2-10.3h-3.1zM10.2 0 3.3 13.7h4.1L10.2 8l2.8 5.7h4.1z"/></svg>';
+function stravaCard(g) {
+  if (!S.data.strava) return `<p class="sec-f" style="margin-top:0">Połączenie ze Stravą włączy organizator.</p>`;
+  if (!g.strava) return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div><b>Połącz ze Stravą</b><div class="sub" style="color:var(--muted);font-size:13px">Twoje jazdy z obozu w jednym miejscu, a inni zobaczą link do Twojego profilu.</div></div></div><button class="btn strava-btn block" id="stConnect">Połącz ze Stravą</button></div>`;
+  const s = g.strava;
+  const tot = s.activities.reduce((a, x) => ({ km: a.km + x.km, elev: a.elev + x.elev }), { km: 0, elev: 0 });
+  return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div class="grow"><b>${esc(s.name)}</b><a href="${esc(s.profile)}" target="_blank" rel="noopener" style="font-size:13px;color:#FC4C02">Profil w Stravie ↗</a></div><button class="btn sm" id="stSync">Odśwież</button></div>
+    <div class="sub" style="color:var(--muted);font-size:13px;margin-bottom:6px">Twoje jazdy z obozu: ${Math.round(tot.km)} km · ${Math.round(tot.elev)} m. Widzisz je tylko Ty.</div>
+    ${s.activities.map((a) => `<div class="act"><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)} ↗</a><span class="num">${a.km} km · ${a.elev} m</span></div>`).join('') || '<div class="act">Brak jazd z dni obozu.</div>'}
+    <button class="link" id="stOff" style="margin-top:10px;color:var(--red)">Odłącz Stravę</button></div>`;
+}
+
+// ---------- more / settings ----------
+function renderMore() {
+  const { me, camp } = S.data;
+  const pushOn = 'Notification' in window && Notification.permission === 'granted';
+  $('#s-more').innerHTML = `<div class="navbar">${back('#today')}<span class="ttl">Profil</span><span style="width:60px"></span></div>
+    <div style="text-align:center;margin:10px 0 22px"><div style="display:flex;justify-content:center">${avatar(me, 84)}</div><h2 style="margin:10px 0 2px">${esc(me.name)}</h2><span class="sub" style="color:var(--muted)">${esc(camp.name)}${me.group ? ' · grupa ' + esc(me.group) : ''}</span></div>
+    <div class="list">
+      <div class="row"><div class="grow">Imię</div><input class="input" id="nmIn" value="${esc(me.name)}" style="max-width:170px;text-align:right;background:none" maxlength="40"></div>
+      <div class="row"><div class="grow">Pokazuj mnie na mapie grupy<div class="sub">Wyłącz, jeśli chcesz pojechać sam(a)</div></div><input type="checkbox" class="sw" id="shSw" ${me.sharing ? 'checked' : ''}></div>
+      <div class="row"><div class="grow">Nie wygaszaj ekranu podczas jazdy<div class="sub">W przeglądarce lokalizacja wysyła się, gdy aplikacja jest otwarta</div></div><input type="checkbox" class="sw" id="awSw" ${S.keepAwake ? 'checked' : ''}></div>
+      <div class="row"><div class="grow">Powiadomienia</div>${pushOn ? '<span class="pill green">włączone</span>' : '<button class="btn sm" id="pushBtn2">Włącz</button>'}</div>
+    </div>
+    <div class="list">
+      ${camp.emergencyPhone ? `<a class="row tap" href="tel:${esc(camp.emergencyPhone)}" style="color:inherit"><span>📞</span><div class="grow">Zadzwoń do organizatora<div class="sub">${esc(camp.emergencyPhone)}</div></div><span class="chev"></span></a>` : ''}
+      <div class="row tap" onclick="sosSheet()"><span>🆘</span><div class="grow" style="color:var(--red)">SOS — wezwij pomoc</div><span class="chev"></span></div>
+      <div class="row tap" onclick="location.hash='#group'"><span>🏆</span><div class="grow">Ranking i Strava</div><span class="chev"></span></div>
+    </div>
+    ${!isStandalone ? `<div class="sec-h">Zainstaluj</div><div class="list"><div class="row"><div class="grow sub" style="color:var(--ink2)">${isIOS ? 'Safari: Udostępnij → „Do ekranu początkowego”.' : 'Menu przeglądarki → „Zainstaluj aplikację” / „Dodaj do ekranu głównego”.'} Aplikacja otworzy się na pełnym ekranie i będzie mogła wysyłać powiadomienia.</div></div></div>` : ''}
+    <div class="list"><div class="row tap" id="leaveBtn"><div class="grow" style="color:var(--red);text-align:center">Opuść obóz na tym telefonie</div></div></div>
+    <p class="sec-f" style="margin-top:-10px;text-align:center">Bartas Cycling Camp Live · <a href="https://cyclingcamp.pl" target="_blank" rel="noopener">cyclingcamp.pl</a></p>`;
+  $('#nmIn').onchange = async (e) => { try { const r = await call('/api/me', { method: 'PATCH', body: { name: e.target.value } }); S.data.me.name = r.name; toast('Zapisano'); } catch (err) { toast(err.message, 'err'); } };
+  $('#shSw').onchange = async (e) => { await call('/api/me', { method: 'PATCH', body: { sharing: e.target.checked } }); S.data.me.sharing = e.target.checked; toast(e.target.checked ? 'Grupa widzi Cię na mapie' : 'Jesteś ukryty(a) na mapie grupy'); };
+  $('#awSw').onchange = (e) => { S.keepAwake = e.target.checked; ls.ccAwake = e.target.checked ? '1' : '0'; if (S.riding && S.keepAwake) wakeLock(); };
+  $('#pushBtn2')?.addEventListener('click', enablePush);
+  $('#leaveBtn').onclick = async () => { if (!confirm('Opuścić obóz na tym telefonie? Aby wrócić, potrzebny będzie kod.')) return; await call('/api/me', { method: 'DELETE' }).catch(() => {}); leave(); };
+}
+
+// ---------- SOS ----------
+window.sosSheet = function () {
+  const { camp } = S.data;
+  const b = document.createElement('div');
+  b.className = 'backdrop';
+  b.innerHTML = `<div class="sheet sosbox"><div class="grab"></div><h2>Potrzebujesz pomocy?</h2>
+    <p style="color:var(--muted);margin:0 0 6px">Przytrzymaj przycisk przez 2 sekundy. Organizator i obsługa dostaną alert z Twoją pozycją.</p>
+    <button class="big" id="sosBig"><i></i><span style="position:relative">SOS</span></button>
+    <label class="field" style="text-align:left"><span>Co się stało? (opcjonalnie)</span><input id="sosMsg" placeholder="np. guma, upadek, skurcz"></label>
+    ${camp.emergencyPhone ? `<a class="btn block" href="tel:${esc(camp.emergencyPhone)}">📞 Zadzwoń do organizatora</a>` : ''}
+    <a class="btn block red" href="tel:112" style="margin-top:10px">Numer alarmowy 112</a>
+    <button class="btn block" style="margin-top:10px" id="sosX">Anuluj</button></div>`;
+  document.body.appendChild(b);
+  const close = () => b.remove();
+  b.onclick = (e) => { if (e.target === b) close(); };
+  $('#sosX', b).onclick = close;
+  const big = $('#sosBig', b), fill = $('i', big);
+  let t0 = 0, raf = null;
+  const reset = () => { cancelAnimationFrame(raf); fill.style.height = '0'; t0 = 0; };
+  const tick = () => {
+    const p = Math.min(1, (Date.now() - t0) / 2000);
+    fill.style.height = p * 100 + '%';
+    if (p < 1) raf = requestAnimationFrame(tick); else send();
+  };
+  const send = async () => {
+    reset(); big.disabled = true; big.lastChild.textContent = '…';
+    const body = { message: $('#sosMsg', b).value };
+    const go = async () => { try { await call('/api/sos', { body }); big.lastChild.textContent = '✓'; toast('Alert wysłany. Organizator widzi Twoją pozycję.'); setTimeout(close, 2500); } catch (e) { toast('Nie wysłano — zadzwoń: ' + (camp.emergencyPhone || '112'), 'err'); big.disabled = false; big.lastChild.textContent = 'SOS'; } };
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => { Object.assign(body, { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, battery: S.battery?.level }); go(); }, go, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+    else go();
+  };
+  big.addEventListener('pointerdown', (e) => { e.preventDefault(); t0 = Date.now(); raf = requestAnimationFrame(tick); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => big.addEventListener(ev, () => { if (t0) reset(); }));
+};
+
+boot();

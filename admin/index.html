@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel organizatora · Bartas Cycling Camp</title>
+<link rel="icon" href="../img/icon-192.png">
+<link rel="stylesheet" href="../vendor/leaflet.css">
+<link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form class="login-card" id="loginForm">
+    <img src="../img/logo.png" alt="Bartas Cycling Camp" class="login-logo">
+    <h1>Panel organizatora</h1>
+    <label class="field"><span>E-mail</span><input name="email" type="email" autocomplete="username" required></label>
+    <label class="field"><span>Hasło</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn pri block">Zaloguj się</button>
+  </form>
+</div>
+
+<div id="shell" class="shell" hidden>
+  <aside class="side">
+    <a href="#" class="brand"><img src="../img/logo.png" alt="Bartas Cycling Camp"></a>
+    <nav id="campNav"></nav>
+    <button class="btn sm newcamp" id="newCamp">＋ Nowy obóz</button>
+    <div class="side-foot">
+      <label class="arch"><input type="checkbox" id="showArch"> Pokaż archiwalne</label>
+      <div class="who"><span id="whoName"></span><button class="link" id="logout">Wyloguj</button></div>
+    </div>
+  </aside>
+  <main class="main" id="main"></main>
+</div>
+
+<script src="../vendor/leaflet.js"></script>
+<script src="../demo/gpx.js"></script>
+<script src="../demo/demo.js"></script>
+<script src="../shared.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

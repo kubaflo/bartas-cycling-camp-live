@@ -1,0 +1,502 @@
+/* Organizer panel */
+const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, baseLayers, riderIcon, toast, readFile, photoDataUrl } = CC;
+const PHOTOS = ['roque', 'fataga', 'soria', 'temisas', 'nieves', 'guayadeque', 'ayagaures', 'artenara', 'tunte', 'group'].map((n) => `../img/${n}.webp`);
+const TZS = ['Atlantic/Canary', 'Europe/Madrid', 'Europe/Warsaw', 'Europe/Paris', 'Europe/Rome', 'Asia/Nicosia', 'Europe/Athens', 'Europe/Lisbon'];
+const KIND_ICON = { route: '🗺️', morning: '☀️', summary: '🏁', sos: '🆘', info: '📣', weather: '🌦️', regroup: '🔁', coffee: '☕', meeting: '⏰' };
+
+const S = { me: null, camps: [], regions: [], showArch: false, campId: null, tab: 'routes', d: null, people: [], es: null, alerts: [], live: null };
+
+// ---------- boot / auth ----------
+async function boot() {
+  try {
+    S.me = await api('/api/admin/me');
+    $('#login').hidden = true; $('#shell').hidden = false;
+    $('#whoName').textContent = S.me.name;
+    if ('serviceWorker' in navigator) /* no service worker in the demo */
+    await loadCamps();
+    route();
+  } catch (e) {
+    if (e.status === 401) { $('#shell').hidden = true; $('#login').hidden = false; $('#loginForm [name=email]').focus(); }
+    else toast(e.message, 'err');
+  }
+}
+$('#loginForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  try { await api('/api/admin/login', { body: { email: f.get('email'), password: f.get('password') } }); $('#loginErr').textContent = ''; boot(); }
+  catch (e) { $('#loginErr').textContent = e.message; }
+};
+$('#logout').onclick = async () => { await api('/api/admin/logout', { body: {} }); location.hash = ''; location.reload(); };
+$('#showArch').onchange = (e) => { S.showArch = e.target.checked; renderNav(); };
+$('#newCamp').onclick = () => campSheet();
+
+async function loadCamps() {
+  const r = await api('/api/admin/camps');
+  S.camps = r.camps; S.regions = r.regions;
+  renderNav();
+}
+
+function renderNav() {
+  const regions = [...new Set([...S.regions, ...S.camps.map((c) => c.region)])];
+  $('#campNav').innerHTML = regions.map((rg) => {
+    const cs = S.camps.filter((c) => c.region === rg && (S.showArch || !c.archived));
+    if (!cs.length) return '';
+    return `<div class="grp">${esc(rg)}</div>` + cs.map((c) => {
+      const [, m1, d1] = c.startDate.split('-'), [, m2, d2] = c.endDate.split('-');
+      return `<button class="camp ${c.id === S.campId ? 'on' : ''} ${c.archived ? 'arch' : ''}" data-id="${c.id}">${c.today.during ? '<span class="dot live"></span>' : ''}${esc(c.name)}<small>${+d1}.${m1}–${+d2}.${m2}</small></button>`;
+    }).join('');
+  }).join('');
+  $$('#campNav .camp').forEach((b) => (b.onclick = () => (location.hash = `camp/${b.dataset.id}/${S.tab}`)));
+}
+
+window.addEventListener('hashchange', route);
+function route() {
+  const [, id, tab] = location.hash.match(/^#camp\/(\d+)\/?(\w+)?/) || [];
+  if (!id) return dashboard();
+  openCamp(+id, tab || 'routes');
+}
+
+function dashboard() {
+  S.campId = null; renderNav(); stream(null);
+  const t = new Date().toISOString().slice(0, 10);
+  const up = S.camps.filter((c) => !c.archived && c.endDate >= t);
+  $('#main').innerHTML = `<div class="dash"><h1>Cześć, ${esc(S.me.name)}</h1><p class="lead" style="color:var(--muted)">Wybierz obóz z listy albo utwórz nowy. Każdy obóz ma własny kod dostępu dla uczestników.</p>
+    <div class="cards">${up.map((c) => `<div class="ccard" data-id="${c.id}"><div class="ph" style="background-image:url('${esc(c.cover)}')"></div><div class="in"><b>${esc(c.name)}</b><small>${dateRange(c.startDate, c.endDate)} · ${c.participants} os. · ${c.routes} tras</small> ${c.today.during ? '<span class="pill green">trwa</span>' : ''}</div></div>`).join('') || '<p class="empty">Brak nadchodzących obozów.</p>'}</div></div>`;
+  $$('.ccard').forEach((c) => (c.onclick = () => (location.hash = `camp/${c.dataset.id}/routes`)));
+}
+
+// ---------- camp ----------
+async function openCamp(id, tab) {
+  const changed = S.campId !== id;
+  S.campId = id; S.tab = tab;
+  if (changed || !S.d) { S.d = await api(`/api/admin/camps/${id}`).catch((e) => { toast(e.message, 'err'); return null; }); if (!S.d) return; stream(id); S.alerts = []; }
+  renderNav();
+  const c = S.d.camp;
+  $('#main').innerHTML = `
+    <header class="hero" style="background-image:url('${esc(c.cover)}')"><div class="hero-in">
+      <div><h1>${esc(c.name)}</h1><div class="meta"><span>${dateRange(c.startDate, c.endDate)}</span>${c.place ? `<span>· ${esc(c.place)}</span>` : ''}
+        ${c.today.during ? `<span class="pill live">● Dzień ${c.today.day} z ${c.today.length}</span>` : c.today.day < 1 ? `<span class="pill">za ${1 - c.today.day} dni</span>` : '<span class="pill">zakończony</span>'}
+        ${c.archived ? '<span class="pill">archiwum</span>' : ''}</div></div>
+      <div class="codecard"><div class="lbl">Kod dla uczestników</div><div class="code" id="code">${esc(c.accessCode)}</div>
+        <button class="btn sm" id="copyInv">Kopiuj zaproszenie</button> <button class="btn sm" id="newCode" title="Stary kod przestanie działać">Nowy kod</button></div>
+    </div></header>
+    <div class="tabs"><div class="seg" role="tablist">${[['routes', 'Trasy'], ['people', 'Uczestnicy'], ['live', 'Na żywo'], ['notif', 'Powiadomienia'], ['settings', 'Ustawienia']].map(([k, l]) => `<button role="tab" class="${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
+    <section class="page" id="page"></section>`;
+  $$('.tabs .seg button').forEach((b) => (b.onclick = () => (location.hash = `camp/${id}/${b.dataset.t}`)));
+  $('#copyInv').onclick = () => {
+    const link = `${new URL('../app/', location.href).href}#join/${c.accessCode}`;
+    const text = `Cześć! Na obozie ${c.name} używamy aplikacji Bartas Cycling Camp Live — trasy na każdy dzień, mapa grupy na żywo i komunikaty.\n\nOtwórz: ${link}\nKod obozu: ${c.accessCode}\n\nNa iPhonie: Udostępnij → „Do ekranu początkowego”, żeby dostawać powiadomienia.`;
+    navigator.clipboard.writeText(text).then(() => toast('Skopiowano zaproszenie z kodem i linkiem'));
+  };
+  $('#newCode').onclick = async () => {
+    if (!confirm('Wygenerować nowy kod? Stary przestanie działać dla nowych osób (dołączeni uczestnicy zostają).')) return;
+    const nc = await api(`/api/admin/camps/${id}/code`, { body: {} }); S.d.camp = nc; $('#code').textContent = nc.accessCode; toast('Nowy kod: ' + nc.accessCode);
+  };
+  ({ routes: renderRoutes, people: renderPeople, live: renderLive, notif: renderNotif, settings: renderSettings }[tab] || renderRoutes)();
+}
+async function reloadCamp() { S.d = await api(`/api/admin/camps/${S.campId}`); }
+
+// ---------- routes tab ----------
+function renderRoutes() {
+  const { camp, days, routes } = S.d;
+  const dayNums = [...new Set([...days.map((d) => d.day), ...routes.map((r) => r.day)])].sort((a, b) => a - b);
+  $('#page').innerHTML = `
+    <h2>Trasy</h2><p class="lead">Wrzuć pliki GPX (np. z Komoota lub Stravy). Nazwa „D.2 v.1 - Tytuł” sama ustawi dzień i wariant. Nowa wersja istniejącej trasy pokaże zmiany i wyśle powiadomienie.</p>
+    <div class="drop" id="drop"><b>Przeciągnij tutaj pliki GPX</b>możesz wrzucić wszystkie naraz<br><button class="btn pri sm" id="pick">Wybierz pliki…</button><input type="file" id="file" accept=".gpx,application/gpx+xml" multiple hidden><div class="uplog" id="uplog"></div></div>
+    ${dayNums.map((n) => dayCard(n, days.find((d) => d.day === n), routes.filter((r) => r.day === n), camp)).join('') || '<p class="empty">Nie ma jeszcze tras. Dodaj pierwsze pliki GPX.</p>'}
+    <button class="btn" id="addDay">＋ Dodaj dzień bez trasy (np. odpoczynek)</button>`;
+  const drop = $('#drop'), file = $('#file');
+  $('#pick').onclick = () => file.click();
+  file.onchange = () => uploadFiles([...file.files]).finally(() => (file.value = ''));
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); uploadFiles([...e.dataTransfer.files].filter((f) => /\.gpx$/i.test(f.name))); };
+  $$('[data-route]').forEach((b) => (b.onclick = () => routeSheet(+b.dataset.route)));
+  $$('[data-dl]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); CC.download(`/api/routes/${b.dataset.dl}/gpx`).then(CC.saveBlob).catch((err) => toast(err.message, 'err')); }));
+  $$('[data-editday]').forEach((b) => (b.onclick = () => daySheet(+b.dataset.editday)));
+  $('#addDay').onclick = () => daySheet((dayNums.at(-1) || 0) + 1);
+}
+
+function dayCard(n, d = {}, rs, camp) {
+  const today = camp.today.during && camp.today.day === n;
+  const cover = d.cover || rs[0] && PHOTOS[(n - 1) % PHOTOS.length] || PHOTOS[0];
+  return `<article class="daycard ${today ? 'today' : ''}">
+    <div class="daycover" style="background-image:url('${esc(cover)}')"><button class="edit" data-editday="${n}">Edytuj</button>
+      <div class="dn">Dzień ${n} · ${fmtDay(camp.startDate, n)}${today ? ' · dziś' : ''}</div><div class="dt">${esc(d.title || (d.rest ? 'Odpoczynek' : 'Dzień ' + n))}</div></div>
+    <div class="dayroutes">${d.note ? `<div class="dnote">${esc(d.note)}</div>` : ''}
+      ${rs.map((r) => `<div class="vrow" data-route="${r.id}" style="cursor:pointer">
+        <div class="vbadge">W${r.variant}</div>
+        <div><div class="t">${esc(r.title)} ${r.version > 1 ? `<span class="pill acc">wersja ${r.version}</span>` : ''} ${r.group ? `<span class="pill">${esc(r.group)}</span>` : ''}</div>
+          <div class="s num">${r.km} km · ↑ ${r.gain} m · max ${r.maxEle ?? '—'} m · ${r.wpts.length} pkt</div></div>
+        <div class="mini">${profileSvg(r.profile, { h: 34, w: 150 })}</div>
+        <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">GPX ↓</button></div>
+      </div>`).join('') || `<div class="empty" style="padding:24px">${d.rest ? 'Dzień wolny' : 'Brak trasy — wrzuć plik GPX z „D.' + n + '” w nazwie'}</div>`}
+    </div></article>`;
+}
+
+async function uploadFiles(files) {
+  const log = $('#uplog');
+  if (!files.length) return;
+  log.innerHTML = '';
+  const line = (h) => { const d = document.createElement('div'); d.innerHTML = h; log.appendChild(d); };
+  for (const f of files) {
+    try {
+      const gpx = await readFile(f);
+      const pv = await api(`/api/admin/camps/${S.campId}/gpx/preview`, { body: { gpx, filename: f.name } });
+      if (!pv.day) {
+        const day = +prompt(`Nie rozpoznano dnia w nazwie „${f.name}”. Podaj numer dnia:`, '1');
+        if (!day) { line(`⏭️ ${esc(f.name)} — pominięto`); continue; }
+        pv.day = day;
+      }
+      if (!pv.existing) {
+        const r = await api(`/api/admin/camps/${S.campId}/routes`, { body: { gpx, filename: f.name, day: pv.day, variant: pv.variant } });
+        line(`✅ Dzień ${r.route.day}, wariant ${r.route.variant}: <b>${esc(r.route.title)}</b> · ${r.route.km} km · ↑ ${r.route.gain} m`);
+      } else if (pv.diff.same) {
+        line(`＝ ${esc(f.name)} — identyczna z obecną wersją, pominięto`);
+      } else {
+        const res = await changeSheet(pv, gpx, f.name);
+        line(res ? `🔄 Dzień ${pv.day}, wariant ${pv.variant} — nowa wersja ${res.version}${res.notification ? ', powiadomienie wysłane' : ''}` : `⏭️ ${esc(f.name)} — anulowano zmianę`);
+      }
+    } catch (e) { line(`❌ ${esc(f.name)}: ${esc(e.message)}`); }
+  }
+  await reloadCamp();
+  const keep = log.innerHTML; renderRoutes(); $('#uplog').innerHTML = keep;
+}
+
+function sheet(html, { wide } = {}) {
+  const b = document.createElement('div');
+  b.className = 'backdrop';
+  b.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" ${wide ? 'style="max-width:860px"' : ''}><div class="grab"></div>${html}</div>`;
+  document.body.appendChild(b);
+  const close = () => b.remove();
+  b.addEventListener('click', (e) => { if (e.target === b) close(); });
+  document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', k); } });
+  return { el: b, close };
+}
+
+function trackMap(el, layers) {
+  const map = L.map(el, { zoomControl: true, attributionControl: true });
+  const bl = baseLayers(L); bl['Teren'].addTo(map); L.control.layers(bl, null, { position: 'topright' }).addTo(map);
+  const group = L.featureGroup(layers).addTo(map);
+  setTimeout(() => { map.invalidateSize(); map.fitBounds(group.getBounds(), { padding: [20, 20] }); }, 50);
+  return map;
+}
+const ll = (track) => track.map((p) => [p[0], p[1]]);
+
+function changeSheet(pv, gpx, filename) {
+  return new Promise((resolve) => {
+    const ex = pv.existing, d = pv.diff;
+    const groups = [...new Set(S.people.map((p) => p.group).filter(Boolean))];
+    const sgn = (v, u) => `<span class="${v > 0 ? 'up' : v < 0 ? 'down' : ''}">${v > 0 ? '+' : ''}${v} ${u}</span>`;
+    const s = sheet(`<h2>Zmiana trasy · dzień ${pv.day}, wariant ${pv.variant}</h2>
+      <div class="diff"><div><small>Dystans</small><b class="num">${pv.km} km</b>${sgn(d.km, 'km')} <small>było ${ex.km}</small></div>
+        <div><small>Przewyższenie</small><b class="num">${pv.gain} m</b>${sgn(d.gain, 'm')} <small>było ${ex.gain}</small></div>
+        <div><small>Zmieniony fragment</small><b class="num">${Math.round(d.changedShare * 100)}%</b><small>${d.firstChangeKm != null ? 'od ok. ' + d.firstChangeKm.toFixed(1) + ' km' : ''}</small></div></div>
+      <div id="cmap"></div><div class="legend"><span><i style="background:#8E8E93"></i>Obecna wersja ${ex.version}</span><span><i style="background:var(--acc)"></i>Nowa wersja ${ex.version + 1}</span></div>
+      <label class="field"><span>Wiadomość do uczestników (co się zmieniło i dlaczego)</span><textarea id="cmsg" placeholder="np. Droga GC-60 zamknięta po osuwisku — objazd przez Fataga."></textarea></label>
+      <div class="sec-h" style="margin-left:4px">Powiadom</div>
+      <div class="radios"><label><input type="radio" name="tg" value="all" checked> Wszystkich</label>${groups.map((g) => `<label><input type="radio" name="tg" value="group:${esc(g)}"> Grupa ${esc(g)}</label>`).join('')}<label><input type="radio" name="tg" value="none"> Nikogo (cicha poprawka)</label></div>
+      <div class="acts"><button class="btn" id="cno">Anuluj</button><button class="btn pri" id="cok">Opublikuj nową wersję</button></div>`, { wide: true });
+    trackMap($('#cmap', s.el), [L.polyline(ll(ex.track), { color: '#8E8E93', weight: 6, opacity: .7 }), L.polyline(ll(pv.track), { color: '#FF5A1F', weight: 4 })]);
+    $('#cno', s.el).onclick = () => { s.close(); resolve(null); };
+    $('#cok', s.el).onclick = async (e) => {
+      e.target.disabled = true;
+      const tg = $('input[name=tg]:checked', s.el).value;
+      try {
+        const r = await api(`/api/admin/camps/${S.campId}/routes`, { body: { gpx, filename, day: pv.day, variant: pv.variant, message: $('#cmsg', s.el).value, notify: tg !== 'none', target: tg === 'none' ? 'all' : tg } });
+        s.close(); resolve(r);
+      } catch (err) { toast(err.message, 'err'); e.target.disabled = false; }
+    };
+  });
+}
+
+async function routeSheet(id) {
+  const r = await api(`/api/admin/routes/${id}`);
+  const s = sheet(`<h2>Dzień ${r.day} · wariant ${r.variant}</h2>
+    <div id="rmap"></div>
+    <div style="height:90px;margin-bottom:14px">${profileSvg(r.profile, { h: 90, marks: r.wpts, km: r.km })}</div>
+    <div class="grid2"><label class="field"><span>Nazwa</span><input id="rt" value="${esc(r.title)}"></label><label class="field"><span>Dla grupy (opcjonalnie)</span><input id="rg" value="${esc(r.group)}" placeholder="np. Szybka"></label>
+    <label class="field"><span>Dzień</span><input id="rd" type="number" min="1" value="${r.day}"></label><label class="field"><span>Wariant</span><input id="rv" type="number" min="1" value="${r.variant}"></label></div>
+    <div class="sec-h" style="margin-left:4px">Punkty na trasie</div>
+    <div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row"><span class="wp" style="--c:${c}">${ic}</span><div class="grow">${esc(w.name)}<div class="sub">${l}</div></div><span class="num sub">${w.km} km</span></div>`; }).join('') || '<div class="row sub">Brak punktów w pliku GPX</div>'}</div>
+    <div class="sec-h" style="margin-left:4px">Historia wersji</div>
+    <div class="list">${r.versions.map((v) => `<div class="row"><b>v${v.version}</b><div class="grow">${v.km} km · ↑ ${v.gain} m<div class="sub">${esc(v.note || '')}</div></div><span class="sub">${new Date(v.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</span></div>`).join('')}</div>
+    <div class="acts"><button class="btn red" id="rdel">Usuń trasę</button><span style="flex:1"></span>
+      <button class="btn" id="rrep">Wgraj nową wersję…</button><input type="file" id="rfile" accept=".gpx" hidden>
+      <button class="btn" id="rgpx">Pobierz GPX</button>${r.stravaRoute ? `<a class="btn" target="_blank" rel="noopener" href="${esc(r.stravaRoute)}">Strava ↗</a>` : ''}
+      <button class="btn pri" id="rsave">Zapisz</button></div>`, { wide: true });
+  const layers = [L.polyline(ll(r.track), { color: '#FF5A1F', weight: 4 })];
+  r.wpts.forEach((w) => { const [ic, c] = wpInfo(w); layers.push(L.marker([w.lat, w.lon], { icon: L.divIcon({ className: 'wp-ic', html: `<div class="wp" style="--c:${c}">${ic}</div>`, iconSize: [26, 26] }) }).bindTooltip(esc(w.name))); });
+  layers.push(L.circleMarker(r.track[0], { radius: 7, color: '#fff', weight: 3, fillColor: '#34C759', fillOpacity: 1 }).bindTooltip('Start'));
+  trackMap($('#rmap', s.el), layers);
+  $('#rsave', s.el).onclick = async () => {
+    try { await api(`/api/admin/routes/${id}`, { method: 'PATCH', body: { title: $('#rt', s.el).value, group: $('#rg', s.el).value, day: +$('#rd', s.el).value, variant: +$('#rv', s.el).value } }); s.close(); await reloadCamp(); renderRoutes(); toast('Zapisano'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('#rdel', s.el).onclick = async () => { if (!confirm(`Usunąć trasę „${r.title}”? Uczestnicy przestaną ją widzieć.`)) return; await api(`/api/admin/routes/${id}`, { method: 'DELETE' }); s.close(); await reloadCamp(); renderRoutes(); toast('Usunięto trasę'); };
+  $('#rgpx', s.el).onclick = () => CC.download(`/api/routes/${id}/gpx`).then(CC.saveBlob).catch((e) => toast(e.message, 'err'));
+  $('#rrep', s.el).onclick = () => $('#rfile', s.el).click();
+  $('#rfile', s.el).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const gpx = await readFile(f);
+      const pv = await api(`/api/admin/camps/${S.campId}/gpx/preview`, { body: { gpx, filename: f.name, day: r.day, variant: r.variant } });
+      if (pv.diff?.same) return toast('Ten plik jest identyczny z obecną wersją');
+      s.close();
+      const res = await changeSheet(pv, gpx, f.name);
+      if (res) { toast(`Opublikowano wersję ${res.version}${res.notification ? ' i wysłano powiadomienie' : ''}`); await reloadCamp(); renderRoutes(); }
+    } catch (err) { toast(err.message, 'err'); }
+  };
+}
+
+function coverPicker(current, el) {
+  let val = current;
+  const draw = () => {
+    el.innerHTML = PHOTOS.map((p) => `<button type="button" class="${p === val ? 'on' : ''}" style="background-image:url('${p}')" data-p="${p}" aria-label="Zdjęcie"></button>`).join('') +
+      (val && !PHOTOS.includes(val) ? `<button type="button" class="on" style="background-image:url('${esc(val)}')"></button>` : '') +
+      `<label>Własne zdjęcie…<input type="file" accept="image/*" hidden></label>`;
+    $$('button[data-p]', el).forEach((b) => (b.onclick = () => { val = b.dataset.p; draw(); }));
+    $('input', el).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { const { url } = await api('/api/admin/upload', { body: { dataUrl: await photoDataUrl(f) } }); val = url; draw(); }
+      catch (err) { toast(err.message, 'err'); }
+    };
+  };
+  draw();
+  return () => val;
+}
+
+function daySheet(n) {
+  const d = S.d.days.find((x) => x.day === n) || { day: n };
+  const s = sheet(`<h2>Dzień ${n} · ${fmtDay(S.d.camp.startDate, n)}</h2>
+    <label class="field"><span>Tytuł dnia</span><input id="dt" value="${esc(d.title || '')}" placeholder="np. Dach wyspy"></label>
+    <label class="field"><span>Opis dla uczestników</span><textarea id="dn" placeholder="Co warto wiedzieć: kawa, woda, ubiór, trudne zjazdy…">${esc(d.note || '')}</textarea></label>
+    <div class="list"><div class="row"><div class="grow">Dzień odpoczynku</div><input type="checkbox" class="sw" id="dr" ${d.rest ? 'checked' : ''}></div></div>
+    <div class="sec-h" style="margin-left:4px">Zdjęcie</div><div class="coverpick" id="cp"></div>
+    <div class="acts"><button class="btn" id="dx">Anuluj</button><button class="btn pri" id="ds">Zapisz</button></div>`);
+  const getCover = coverPicker(d.cover, $('#cp', s.el));
+  $('#dx', s.el).onclick = s.close;
+  $('#ds', s.el).onclick = async () => {
+    try { S.d.days = await api(`/api/admin/camps/${S.campId}/days/${n}`, { method: 'PUT', body: { title: $('#dt', s.el).value, note: $('#dn', s.el).value, rest: $('#dr', s.el).checked, cover: getCover() } }); s.close(); renderRoutes(); toast('Zapisano dzień ' + n); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+}
+
+// ---------- people tab ----------
+async function renderPeople() {
+  $('#page').innerHTML = `<h2>Uczestnicy</h2><p class="lead">Uczestnicy dołączają sami: otwierają link lub aplikację i wpisują kod obozu. Możesz też dodać osobę ręcznie i ustawić grupę.</p>
+    <div class="toolbar"><input class="input" id="pq" placeholder="Szukaj…" style="max-width:260px"><span class="grow"></span><button class="btn" id="padd">＋ Dodaj osobę</button></div>
+    <div id="ptbl"><p class="empty">Ładowanie…</p></div>`;
+  await loadPeople();
+  $('#pq').oninput = drawPeople;
+  $('#padd').onclick = () => {
+    const s = sheet(`<h2>Dodaj osobę</h2><label class="field"><span>Imię i nazwisko</span><input id="an"></label><div class="grid2"><label class="field"><span>Grupa</span><input id="ag" placeholder="np. Szybka"></label><label class="field"><span>Telefon</span><input id="ap" type="tel"></label></div>
+      <div class="list"><div class="row"><div class="grow">Obsługa obozu (przewodnik, kierowca busa)<div class="sub">Dostaje alerty SOS i „brak pozycji”</div></div><input type="checkbox" class="sw" id="as"></div></div>
+      <div class="acts"><button class="btn" id="ax">Anuluj</button><button class="btn pri" id="ao">Dodaj</button></div>`);
+    $('#ax', s.el).onclick = s.close;
+    $('#ao', s.el).onclick = async () => {
+      try { await api(`/api/admin/camps/${S.campId}/participants`, { body: { name: $('#an', s.el).value, group: $('#ag', s.el).value, phone: $('#ap', s.el).value, role: $('#as', s.el).checked ? 'staff' : 'rider' } }); s.close(); loadPeople(); toast('Dodano. Osoba dołącza kodem obozu na swoim telefonie.'); }
+      catch (e) { toast(e.message, 'err'); }
+    };
+  };
+}
+async function loadPeople() { S.people = await api(`/api/admin/camps/${S.campId}/participants`); drawPeople(); }
+function drawPeople() {
+  const qv = ($('#pq')?.value || '').toLowerCase();
+  const list = S.people.filter((p) => p.name.toLowerCase().includes(qv));
+  const groups = [...new Set(S.people.map((p) => p.group).filter(Boolean))];
+  $('#ptbl').innerHTML = list.length ? `<datalist id="grps">${groups.map((g) => `<option value="${esc(g)}">`).join('')}</datalist>
+    <table class="tbl"><thead><tr><th>Osoba</th><th>Grupa</th><th>Rola</th><th>Telefon</th><th>Lokalizacja</th><th>Bateria</th><th>Km na obozie</th><th>Powiad.</th><th>Strava</th><th></th></tr></thead><tbody>
+    ${list.map((p) => `<tr data-id="${p.id}"><td style="white-space:nowrap"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span><input data-f="name" value="${esc(p.name)}" style="width:150px;display:inline-block"></td>
+      <td><input data-f="group" list="grps" value="${esc(p.group)}" placeholder="—"></td>
+      <td><select data-f="role"><option value="rider" ${p.role === 'rider' ? 'selected' : ''}>uczestnik</option><option value="staff" ${p.role === 'staff' ? 'selected' : ''}>obsługa</option></select></td>
+      <td><input data-f="phone" value="${esc(p.phone)}" placeholder="—"></td>
+      <td>${!p.sharing ? '<span class="pill">ukryta</span>' : p.position ? `<span class="pill ${p.position.stale ? 'red' : 'green'}">${ago(p.position.ts)}</span>` : '<span class="sub" style="color:var(--muted)">jeszcze brak</span>'}</td>
+      <td class="num">${p.position?.battery != null ? Math.round(p.position.battery * 100) + '%' : '—'}</td>
+      <td class="num">${p.km}</td><td>${p.push ? '✓' : '—'}</td>
+      <td>${p.strava ? `<a href="${esc(p.strava)}" target="_blank" rel="noopener">${esc(p.stravaName || 'profil')} ↗</a>` : '—'}</td>
+      <td><button class="btn red sm" data-del="${p.id}">Usuń</button></td></tr>`).join('')}</tbody></table>`
+    : '<p class="empty">Nikt jeszcze nie dołączył. Wyślij uczestnikom zaproszenie z kodem (przycisk u góry).</p>';
+  $$('#ptbl [data-f]').forEach((inp) => (inp.onchange = async () => {
+    const id = +inp.closest('tr').dataset.id;
+    try { await api(`/api/admin/participants/${id}`, { method: 'PATCH', body: { [inp.dataset.f]: inp.value } }); const p = S.people.find((x) => x.id === id); p[inp.dataset.f] = inp.value; toast('Zapisano'); }
+    catch (e) { toast(e.message, 'err'); }
+  }));
+  $$('#ptbl [data-del]').forEach((b) => (b.onclick = async () => {
+    const p = S.people.find((x) => x.id === +b.dataset.del);
+    if (!confirm(`Usunąć ${p.name} z obozu? Straci dostęp do aplikacji.`)) return;
+    await api(`/api/admin/participants/${p.id}`, { method: 'DELETE' }); loadPeople();
+  }));
+}
+
+// ---------- live tab ----------
+async function renderLive() {
+  const data = await api(`/api/admin/camps/${S.campId}/live`);
+  $('#page').outerHTML = `<section class="livewrap" id="page"><div id="lmap"></div><aside>
+    <div class="lhead"><b>${data.day.during ? `Dzień ${data.day.day}` : 'Poza dniami obozu'}</b><span class="sub" id="lcount" style="color:var(--muted)"></span></div>
+    <div class="alerts" id="alerts"></div><div id="lrows"></div></aside></section>`;
+  const map = L.map('lmap');
+  const bl = baseLayers(L); bl['Mapa'].addTo(map); L.control.layers(bl, null, { position: 'topright' }).addTo(map);
+  const colors = ['#FF5A1F', '#7048e8', '#1971c2', '#2f9e44'];
+  const routeLayers = data.routes.map((r, i) => L.polyline(ll(r.track), { color: colors[i % 4], weight: 4, opacity: .75 }).bindTooltip(esc(r.title)).addTo(map));
+  S.live = { map, markers: new Map(), pos: new Map(data.positions.map((p) => [p.id, p])) };
+  const pts = data.positions.filter((p) => p.lat != null).map((p) => [p.lat, p.lon]);
+  const all = L.featureGroup([...routeLayers, ...pts.map((p) => L.marker(p))]);
+  if (all.getLayers().length) map.fitBounds(all.getBounds(), { padding: [30, 30], maxZoom: 14 }); else map.setView([27.93, -15.6], 10);
+  drawLive();
+  drawAlerts();
+}
+function drawLive() {
+  if (!S.live || !$('#lrows')) return;
+  const { map, markers, pos } = S.live;
+  const list = [...pos.values()].map((p) => ({ ...p, stale: p.ts ? (Date.now() - p.ts) / 60000 > 10 : null }));
+  for (const p of list) {
+    if (p.lat == null || !p.sharing) { markers.get(p.id)?.remove(); markers.delete(p.id); continue; }
+    let m = markers.get(p.id);
+    if (!m) { m = L.marker([p.lat, p.lon], { icon: riderIcon(L, p, { stale: p.stale }) }).addTo(map); markers.set(p.id, m); }
+    else { m.setLatLng([p.lat, p.lon]); m.setIcon(riderIcon(L, p, { stale: p.stale })); }
+    m.bindTooltip(`<b>${esc(p.name)}</b><br>${ago(p.ts)}${p.speed != null ? ` · ${Math.round(p.speed * 3.6)} km/h` : ''}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}`);
+  }
+  list.sort((a, b) => (b.stale === true) - (a.stale === true) || (b.ts || 0) - (a.ts || 0));
+  const on = list.filter((p) => p.ts && !p.stale && p.sharing).length;
+  $('#lcount').textContent = `${on} z ${list.length} na mapie`;
+  $('#lrows').innerHTML = list.map((p) => `<div class="lrow ${p.stale ? 'stale' : ''}" data-id="${p.id}"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span>
+    <div class="grow"><div class="n">${esc(p.name)} ${p.role === 'staff' ? '<span class="pill">obsługa</span>' : ''}</div><div class="s">${!p.sharing ? 'lokalizacja ukryta' : !p.ts ? 'brak pozycji' : (p.stale ? '⚠︎ brak sygnału · ' : '') + ago(p.ts) + (p.speed != null && !p.stale ? ` · ${Math.round(p.speed * 3.6)} km/h` : '')}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}</div></div>
+    ${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}" onclick="event.stopPropagation()">📞</a>` : ''}</div>`).join('');
+  $$('#lrows .lrow').forEach((r) => (r.onclick = () => { const p = pos.get(+r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openTooltip(); showTrail(p.id); } }));
+}
+let trailLayer;
+async function showTrail(id) {
+  const pts = await api(`/api/admin/participants/${id}/trail`);
+  trailLayer?.remove();
+  if (pts.length > 1 && S.live) trailLayer = L.polyline(pts.map((p) => [p[0], p[1]]), { color: S.live.pos.get(id)?.color || '#000', weight: 3, dashArray: '4 6' }).addTo(S.live.map);
+}
+function drawAlerts() {
+  const el = $('#alerts'); if (!el) return;
+  el.innerHTML = S.alerts.slice(0, 8).map((a, i) => `<div class="alert ${a.kind}" data-i="${i}"><b>${esc(a.title)}</b>${esc(a.body || '')}<br><small>${time(a.ts)}</small></div>`).join('');
+  $$('.alert', el).forEach((d) => (d.onclick = () => { const a = S.alerts[+d.dataset.i]; if (a.lat != null && S.live) S.live.map.setView([a.lat, a.lon], 15); if (a.pid) showTrail(a.pid); }));
+}
+setInterval(() => { if (S.tab === 'live') drawLive(); }, 30000);
+
+// ---------- live stream ----------
+function stream(campId) {
+  S.es?.close(); S.es = null;
+  if (!campId) return;
+  const es = new EventSource(`/api/admin/stream?camp=${campId}`);
+  S.es = es;
+  es.addEventListener('position', (e) => { const p = JSON.parse(e.data); if (S.live) { S.live.pos.set(p.id, { ...(S.live.pos.get(p.id) || {}), ...p, sharing: true }); if (S.tab === 'live') drawLive(); } });
+  es.addEventListener('hidden', (e) => { const { id } = JSON.parse(e.data); const p = S.live?.pos.get(id); if (p) { p.sharing = false; drawLive(); } });
+  es.addEventListener('left', (e) => { const { id } = JSON.parse(e.data); S.live?.pos.delete(id); S.live?.markers.get(id)?.remove(); drawLive(); });
+  es.addEventListener('joined', (e) => { const p = JSON.parse(e.data); toast(`${p.name} dołączył(a) do obozu`); if (S.tab === 'people') loadPeople(); if (S.live) S.live.pos.set(p.id, { ...p, sharing: true }); });
+  es.addEventListener('alert', (e) => {
+    const a = { ...JSON.parse(e.data), ts: Date.now() };
+    S.alerts.unshift(a); drawAlerts();
+    toast(`${a.title}`, a.kind === 'sos' ? 'err' : '');
+    if (document.hidden && Notification.permission === 'granted') new Notification(a.title, { body: a.body, icon: '../img/icon-192.png', requireInteraction: a.kind === 'sos' });
+    if (a.kind === 'sos') { try { new AudioContext().resume(); } catch {} }
+  });
+  es.addEventListener('read', () => { if (S.tab === 'notif') loadHistory(); });
+  es.addEventListener('notification', () => { if (S.tab === 'notif') loadHistory(); });
+}
+
+// ---------- notifications tab ----------
+const TEMPLATES = [
+  ['meeting', '⏰ Zbiórka', 'Zbiórka za 15 minut', 'Spotykamy się przed hotelem. Pełne bidony, naładowane telefony!'],
+  ['regroup', '🔁 Czekamy', 'Czekamy na wszystkich', 'Grupa czeka na szczycie — nie spiesz się, jedź bezpiecznie.'],
+  ['coffee', '☕ Kawa', 'Postój na kawę', 'Zatrzymujemy się na kawę w najbliższej miejscowości.'],
+  ['weather', '🌦️ Pogoda', 'Zmiana pogody', 'Na górze wieje i jest chłodno — zabierz kurtkę i rękawki.'],
+  ['info', '🚐 Bus', 'Bus wsparcia', 'Bus czeka na rozjeździe tras. Można zostawić rzeczy.'],
+];
+async function renderNotif() {
+  if (!S.people.length) S.people = await api(`/api/admin/camps/${S.campId}/participants`);
+  const groups = [...new Set(S.people.map((p) => p.group).filter(Boolean))];
+  const rules = S.d.camp.rules;
+  const RULES = [
+    ['routeChange', 'Zmiana trasy', 'Gdy wgrasz nową wersję GPX — z opisem zmian'],
+    ['morning', 'Poranny plan dnia', 'Godzinę przed zbiórką: trasa, warianty, miejsce'],
+    ['stale', 'Brak pozycji uczestnika', 'Alert dla Ciebie i obsługi, gdy ktoś w ruchu znika na 10 min'],
+    ['offRoute', 'Zjazd z trasy', 'Alert, gdy ktoś jest ponad 300 m od tras dnia'],
+    ['battery', 'Ostrzeżenie o baterii', 'Alert, gdy telefon uczestnika ma ≤ 15%'],
+    ['finish', 'Podsumowanie dnia', 'O 19:00: ile km przejechała grupa'],
+  ];
+  $('#page').innerHTML = `<div class="ncols"><div>
+    <h2>Wyślij wiadomość</h2><p class="lead">Trafia na telefony jako powiadomienie i zostaje w aplikacji.</p>
+    <div class="tpl">${TEMPLATES.map((t, i) => `<button class="btn sm" data-tpl="${i}">${t[1]}</button>`).join('')}</div>
+    <label class="field"><span>Tytuł</span><input id="nt" maxlength="80"></label>
+    <label class="field"><span>Treść</span><textarea id="nb" maxlength="500"></textarea></label>
+    <label class="field"><span>Do kogo</span><select id="ntg"><option value="all">Wszyscy (${S.people.length})</option>${groups.map((g) => `<option value="group:${esc(g)}">Grupa ${esc(g)}</option>`).join('')}<option value="staff">Tylko obsługa</option>${S.people.map((p) => `<option value="p:${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+    <div class="list"><div class="row"><div class="grow">Pilne<div class="sub">Dźwięk i wibracja, zostaje na ekranie blokady</div></div><input type="checkbox" class="sw" id="nu"></div></div>
+    <button class="btn pri" id="nsend">Wyślij</button>
+    <h2 style="margin-top:34px">Automatyczne powiadomienia</h2><p class="lead">Aplikacja wysyła je sama, na podstawie lokalizacji telefonów i planu dnia.</p>
+    <div class="list rules">${RULES.map(([k, t, d]) => `<div class="row"><div class="grow">${t}<div class="sub">${d}</div></div><input type="checkbox" class="sw" data-rule="${k}" ${rules[k] ? 'checked' : ''}></div>`).join('')}
+      <div class="row"><div class="grow">SOS od uczestnika<div class="sub">Zawsze włączone — natychmiast do Ciebie i obsługi, z pozycją</div></div><input type="checkbox" class="sw" checked disabled></div></div>
+    </div><div><h2>Wysłane</h2><p class="lead">Ile osób przeczytało.</p><div class="list hist" id="hist"></div></div></div>`;
+  $$('[data-tpl]').forEach((b) => (b.onclick = () => { const t = TEMPLATES[+b.dataset.tpl]; $('#nt').value = t[2]; $('#nb').value = t[3]; $('#nt').dataset.kind = t[0]; }));
+  $('#nsend').onclick = async (e) => {
+    e.target.disabled = true;
+    try { await api(`/api/admin/camps/${S.campId}/notifications`, { body: { title: $('#nt').value, body: $('#nb').value, target: $('#ntg').value, urgent: $('#nu').checked, kind: $('#nt').dataset.kind || 'info' } }); $('#nt').value = $('#nb').value = ''; delete $('#nt').dataset.kind; toast('Wysłano'); loadHistory(); }
+    catch (err) { toast(err.message, 'err'); }
+    e.target.disabled = false;
+  };
+  $$('[data-rule]').forEach((c) => (c.onchange = async () => { S.d.camp.rules = await api(`/api/admin/camps/${S.campId}/rules`, { method: 'PUT', body: { [c.dataset.rule]: c.checked } }); toast(c.checked ? 'Włączono' : 'Wyłączono'); }));
+  loadHistory();
+}
+async function loadHistory() {
+  const h = await api(`/api/admin/camps/${S.campId}/notifications`);
+  const el = $('#hist'); if (!el) return;
+  el.innerHTML = h.map((n) => `<div class="row"><span class="k">${KIND_ICON[n.kind] || '📣'}</span><div class="grow"><b>${esc(n.title)}</b> ${n.urgent ? '<span class="pill red">pilne</span>' : ''} ${n.sender === 'auto' ? '<span class="pill">auto</span>' : ''}<div class="sub">${esc(n.body)}</div>
+    <div class="bar"><i style="width:${n.recipients ? Math.round((n.reads / n.recipients) * 100) : 0}%"></i></div><div class="sub">przeczytało ${n.reads} z ${n.recipients} · ${new Date(n.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('') || '<div class="row sub">Jeszcze nic nie wysłano.</div>';
+}
+
+// ---------- settings ----------
+function campForm(c = {}) {
+  return `<label class="field"><span>Nazwa</span><input id="cn" value="${esc(c.name || '')}" placeholder="np. Gran Canaria · marzec 2027"></label>
+    <div class="grid2"><label class="field"><span>Grupa w menu</span><input id="cr" list="regs" value="${esc(c.region || S.regions[0])}"><datalist id="regs">${S.regions.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label>
+    <label class="field"><span>Miejsce</span><input id="cpl" value="${esc(c.place || '')}"></label>
+    <label class="field"><span>Pierwszy dzień jazdy</span><input id="cs" type="date" value="${esc(c.startDate || '')}"></label><label class="field"><span>Ostatni dzień</span><input id="ce" type="date" value="${esc(c.endDate || '')}"></label>
+    <label class="field"><span>Strefa czasowa</span><select id="ctz">${TZS.map((t) => `<option ${t === (c.tz || 'Europe/Madrid') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="field"><span>Telefon alarmowy organizatora</span><input id="cph" type="tel" value="${esc(c.emergencyPhone || '')}"></label>
+    <label class="field"><span>Godzina zbiórki</span><input id="cmt" type="time" value="${esc(c.meetingTime || '08:30')}"></label><label class="field"><span>Miejsce zbiórki</span><input id="cmp" value="${esc(c.meetingPoint || '')}"></label></div>
+    <label class="field"><span>Opis</span><textarea id="cd">${esc(c.description || '')}</textarea></label>
+    <div class="sec-h" style="margin-left:4px">Zdjęcie obozu</div><div class="coverpick" id="ccp"></div>`;
+}
+const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
+
+function campSheet() {
+  const s = sheet(`<h2>Nowy obóz</h2>${campForm()}<div class="acts"><button class="btn" id="nx">Anuluj</button><button class="btn pri" id="no">Utwórz obóz</button></div>`);
+  const getCover = coverPicker(PHOTOS[0], $('#ccp', s.el));
+  $('#nx', s.el).onclick = s.close;
+  $('#no', s.el).onclick = async () => {
+    try { const c = await api('/api/admin/camps', { body: readCampForm(s.el, getCover()) }); s.close(); await loadCamps(); location.hash = `camp/${c.id}/routes`; toast(`Utworzono. Kod dla uczestników: ${c.accessCode}`); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+}
+
+function renderSettings() {
+  const c = S.d.camp;
+  $('#page').innerHTML = `<div style="max-width:720px"><h2>Ustawienia obozu</h2><p class="lead">Uczestnicy widzą te informacje w aplikacji.</p>
+    <div id="sf">${campForm(c)}</div>
+    <div class="list"><div class="row"><div class="grow">Archiwum<div class="sub">Ukrywa obóz w menu i blokuje dołączanie nowym kodem</div></div><input type="checkbox" class="sw" id="carch" ${c.archived ? 'checked' : ''}></div></div>
+    <div class="toolbar"><button class="btn pri" id="csave">Zapisz zmiany</button><span class="grow"></span><button class="btn red" id="cdel">Usuń obóz</button></div>
+    <h2 style="margin-top:36px">To urządzenie</h2>
+    <div class="list"><div class="row"><div class="grow">Alerty na tym komputerze<div class="sub">SOS, brak pozycji, zjazd z trasy — także gdy panel jest zamknięty</div></div><button class="btn sm" id="apush">Włącz</button></div></div>
+    <h2>Konto</h2>
+    <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div>
+    <div class="row"><div class="grow">Strava<div class="sub">${S.me.strava ? 'Połączona z aplikacją Strava API — uczestnicy mogą podłączyć konta' : 'Nieskonfigurowana: dodaj STRAVA_CLIENT_ID i STRAVA_CLIENT_SECRET w pliku .env'}</div></div>${S.me.strava ? '<span class="pill green">aktywna</span>' : '<span class="pill">wyłączona</span>'}</div></div></div>`;
+  const getCover = coverPicker(c.cover, $('#ccp'));
+  $('#csave').onclick = async () => {
+    try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { ...readCampForm($('#sf'), getCover()), archived: $('#carch').checked } }); await loadCamps(); openCamp(S.campId, 'settings'); toast('Zapisano'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('#cdel').onclick = async () => {
+    if (prompt(`To usunie obóz, trasy, uczestników i historię. Wpisz nazwę obozu, aby potwierdzić:\n${c.name}`) !== c.name) return;
+    await api(`/api/admin/camps/${S.campId}`, { method: 'DELETE' }); S.d = null; await loadCamps(); location.hash = ''; toast('Usunięto obóz');
+  };
+  $('#apush').onclick = async () => {
+    try { const sub = await CC.subscribePush(S.me.vapidKey); await api('/api/admin/push', { body: sub }); toast('Alerty włączone na tym urządzeniu'); }
+    catch (e) { toast(e.message, 'err'); }
+  };
+  $('#spw').onclick = async () => { try { await api('/api/admin/password', { body: { password: $('#npw').value } }); $('#npw').value = ''; toast('Hasło zmienione'); } catch (e) { toast(e.message, 'err'); } };
+}
+
+boot();
