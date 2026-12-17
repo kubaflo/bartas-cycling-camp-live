@@ -1,3 +1,4 @@
+// generated from lib/gpx.js by tools/sync-shared.js
 window.__gpx = { exports: {} };
 (function (module) {
 // GPX parsing without external dependencies.

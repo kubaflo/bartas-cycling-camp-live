@@ -147,3 +147,23 @@ body { background: #fff; }
   .hero-in { flex-direction: column; align-items: flex-start; }
   .codecard { margin-left: 0; }
 }
+.login-card .ok { color: #248A3D; font-size: 14px; margin: 0 0 10px; }
+.login-card .ok:empty, .login-card .err:empty { display: none; }
+.login-links { display: flex; justify-content: space-between; margin-top: 14px; font-size: 14px; }
+.side-foot .fbk-open { width: 100%; margin-bottom: 12px; }
+.fbstat { display: inline-flex; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; }
+.fbstat.new { background: rgba(0,122,255,.12); color: #0060DF; }
+.fbstat.planned { background: rgba(175,82,222,.14); color: #8944AB; }
+.fbstat.progress { background: rgba(255,149,0,.15); color: #B25000; }
+.fbstat.done { background: rgba(52,199,89,.15); color: #248A3D; }
+.fbstat.rejected { background: rgba(142,142,147,.18); color: #636366; }
+.fbgrid { display: grid; grid-template-columns: 380px 1fr; gap: 22px; align-items: start; }
+.fblist .row { cursor: pointer; align-items: flex-start; }
+.fblist .row.on { background: #F0F7FF; }
+.fbdetail { background: var(--bg); border-radius: 16px; padding: 18px; position: sticky; top: 70px; }
+.fbdetail img.draw { width: 100%; border-radius: 12px; background: #fff; margin: 10px 0; border: .5px solid var(--line); }
+.fbdetail audio { width: 100%; margin: 6px 0 10px; }
+.fbmeta { font-size: 12.5px; color: var(--muted); display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px; margin: 10px 0; }
+.fbhist { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+@media (max-width: 900px) { .fbgrid { grid-template-columns: 1fr; } .fbdetail { position: static; } }
+.side .camp.on .pill.acc { background: #fff; color: var(--acc-t); }

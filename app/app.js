@@ -15,7 +15,7 @@ const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfor
 const call = (p, o = {}) => api(p, { ...o, token: S.token }).catch((e) => { if (e.status === 401 && S.token) leave(true); throw e; });
 
 // ---------- boot ----------
-if ('serviceWorker' in navigator) /* no service worker in the demo */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
 navigator.getBattery?.().then((b) => (S.battery = b)).catch(() => {});
 
 async function boot() {
@@ -133,7 +133,8 @@ function renderToday() {
       <button class="qbtn" onclick="location.hash='#notif'"><span class="e">📣</span><div><b>Wiadomości</b><small>${S.data.unread ? `${S.data.unread} nowe` : 'brak nowych'}</small></div></button>
       ${camp.emergencyPhone ? `<a class="qbtn" href="tel:${esc(camp.emergencyPhone)}" style="color:inherit"><span class="e">📞</span><div><b>Organizator</b><small>${esc(camp.emergencyPhone)}</small></div></a>` : `<button class="qbtn" onclick="location.hash='#group'"><span class="e">🏆</span><div><b>Ranking</b><small>kilometry grupy</small></div></button>`}
       <button class="qbtn sos" onclick="sosSheet()"><span class="e">🆘</span><div><b>SOS</b><small>wezwij pomoc</small></div></button>
-    </div>`;
+    </div>
+    <p style="text-align:center;margin:-6px 0 10px"><button class="link" onclick="CCFeedback.open({ app: 'app' })">💬 Coś nie działa? Zgłoś uwagę</button></p>`;
   $('#rideBtn')?.addEventListener('click', () => (S.riding ? stopRide() : startRide()));
 }
 function rideCard() {
@@ -182,7 +183,7 @@ async function getRoute(id) {
 }
 async function renderRoute(arg) {
   const el = $('#s-route');
-  const id = +arg;
+  const id = arg;
   const sum = S.data.routes.find((r) => r.id === id);
   if (!sum) { el.innerHTML = `<div class="navbar">${back('#plan')}</div><div class="empty">Tej trasy już nie ma.</div>`; return; }
   el.innerHTML = `<div class="navbar">${back('#plan')}<span class="ttl">Dzień ${sum.day} · W${sum.variant}</span><span style="width:60px"></span></div><div class="empty">Ładowanie…</div>`;
@@ -300,7 +301,7 @@ function drawLive() {
       : '<div class="mrow"><div class="grow"><small>Nikt jeszcze nie udostępnia lokalizacji. Gdy uczestnicy naciśną Start, zobaczysz ich tutaj.</small></div></div>');
   $('#mRide').onclick = (e) => { e.stopPropagation(); S.riding ? stopRide() : startRide(); };
   $('.sharebar', sheet).onclick = () => sheet.classList.toggle('open');
-  $$('.mrow[data-id]', sheet).forEach((r) => (r.onclick = () => { const p = S.live.get(+r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openPopup(); } }));
+  $$('.mrow[data-id]', sheet).forEach((r) => (r.onclick = () => { const p = S.live.get(r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openPopup(); } }));
 }
 setInterval(() => { if (S.screen === 'map') drawLive(); }, 20000);
 
@@ -461,6 +462,7 @@ function renderMore() {
       ${camp.emergencyPhone ? `<a class="row tap" href="tel:${esc(camp.emergencyPhone)}" style="color:inherit"><span>📞</span><div class="grow">Zadzwoń do organizatora<div class="sub">${esc(camp.emergencyPhone)}</div></div><span class="chev"></span></a>` : ''}
       <div class="row tap" onclick="sosSheet()"><span>🆘</span><div class="grow" style="color:var(--red)">SOS — wezwij pomoc</div><span class="chev"></span></div>
       <div class="row tap" onclick="location.hash='#group'"><span>🏆</span><div class="grow">Ranking i Strava</div><span class="chev"></span></div>
+      <div class="row tap" onclick="CCFeedback.open({ app: 'app' })"><span>💬</span><div class="grow">Zgłoś uwagę o aplikacji<div class="sub">Wskaż miejsce na ekranie, napisz, narysuj albo nagraj</div></div><span class="chev"></span></div>
     </div>
     ${!isStandalone ? `<div class="sec-h">Zainstaluj</div><div class="list"><div class="row"><div class="grow sub" style="color:var(--ink2)">${isIOS ? 'Safari: Udostępnij → „Do ekranu początkowego”.' : 'Menu przeglądarki → „Zainstaluj aplikację” / „Dodaj do ekranu głównego”.'} Aplikacja otworzy się na pełnym ekranie i będzie mogła wysyłać powiadomienia.</div></div></div>` : ''}
     <div class="list"><div class="row tap" id="leaveBtn"><div class="grow" style="color:var(--red);text-align:center">Opuść obóz na tym telefonie</div></div></div>

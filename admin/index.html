@@ -7,6 +7,7 @@
 <link rel="icon" href="../img/icon-192.png">
 <link rel="stylesheet" href="../vendor/leaflet.css">
 <link rel="stylesheet" href="../base.css">
+<link rel="stylesheet" href="../feedback.css">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -17,7 +18,9 @@
     <label class="field"><span>E-mail</span><input name="email" type="email" autocomplete="username" required></label>
     <label class="field"><span>Hasło</span><input name="password" type="password" autocomplete="current-password" required></label>
     <p class="err" id="loginErr" role="alert"></p>
-    <button class="btn pri block">Zaloguj się</button>
+    <p class="ok" id="loginOk" role="status"></p>
+    <button class="btn pri block" id="loginBtn">Zaloguj się</button>
+    <div class="login-links"><button type="button" class="link" id="toSignup">Załóż konto</button><button type="button" class="link" id="toReset">Nie pamiętam hasła</button></div>
   </form>
 </div>
 
@@ -28,6 +31,7 @@
     <button class="btn sm newcamp" id="newCamp">＋ Nowy obóz</button>
     <div class="side-foot">
       <label class="arch"><input type="checkbox" id="showArch"> Pokaż archiwalne</label>
+      <button class="btn sm fbk-open" id="fbOpen">💬 Zgłoś uwagę o aplikacji</button>
       <div class="who"><span id="whoName"></span><button class="link" id="logout">Wyloguj</button></div>
     </div>
   </aside>
@@ -35,9 +39,11 @@
 </div>
 
 <script src="../vendor/leaflet.js"></script>
-<script src="../demo/gpx.js"></script>
-<script src="../demo/demo.js"></script>
+<script src="../firebase-config.js"></script>
+<script src="../gpx.js"></script>
+<script src="../fb.js"></script>
 <script src="../shared.js"></script>
+<script src="../feedback.js"></script>
 <script src="admin.js"></script>
 </body>
 </html>

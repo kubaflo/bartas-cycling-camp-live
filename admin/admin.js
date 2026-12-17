@@ -12,19 +12,41 @@ async function boot() {
     S.me = await api('/api/admin/me');
     $('#login').hidden = true; $('#shell').hidden = false;
     $('#whoName').textContent = S.me.name;
-    if ('serviceWorker' in navigator) /* no service worker in the demo */
+    $('#fbOpen').onclick = () => CCFeedback.open({ app: 'admin', campId: S.campId });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
     await loadCamps();
     route();
   } catch (e) {
-    if (e.status === 401) { $('#shell').hidden = true; $('#login').hidden = false; $('#loginForm [name=email]').focus(); }
-    else toast(e.message, 'err');
+    if (e.status === 401 || e.status === 403) {
+      $('#shell').hidden = true; $('#login').hidden = false;
+      if (e.status === 403) { $('#loginErr').innerHTML = esc(e.message) + (/Potwierdź/.test(e.message) ? ' <button type="button" class="link" id="reVerify">Wyślij link ponownie</button>' : ''); $('#reVerify')?.addEventListener('click', () => api('/api/admin/verify', { body: {} }).then(() => toast('Wysłano link'))); }
+      $('#loginForm [name=email]').focus();
+    } else toast(e.message, 'err');
   }
 }
+let loginMode = 'login';
+function setLoginMode(m) {
+  loginMode = m;
+  $('#loginBtn').textContent = { login: 'Zaloguj się', signup: 'Załóż konto', reset: 'Wyślij link do zmiany hasła' }[m];
+  $('#loginForm [name=password]').closest('.field').hidden = m === 'reset';
+  $('#loginForm [name=password]').required = m !== 'reset';
+  $('#loginForm [name=password]').autocomplete = m === 'signup' ? 'new-password' : 'current-password';
+  $('#toSignup').textContent = m === 'login' ? 'Załóż konto' : 'Mam konto — zaloguj';
+  $('#toReset').hidden = m !== 'login';
+  $('#loginErr').textContent = ''; $('#loginOk').textContent = '';
+}
+$('#toSignup').onclick = () => setLoginMode(loginMode === 'login' ? 'signup' : 'login');
+$('#toReset').onclick = () => setLoginMode('reset');
 $('#loginForm').onsubmit = async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
-  try { await api('/api/admin/login', { body: { email: f.get('email'), password: f.get('password') } }); $('#loginErr').textContent = ''; boot(); }
-  catch (e) { $('#loginErr').textContent = e.message; }
+  const body = { email: f.get('email'), password: f.get('password') };
+  $('#loginErr').textContent = ''; $('#loginOk').textContent = '';
+  try {
+    if (loginMode === 'signup') { await api('/api/admin/signup', { body }); setLoginMode('login'); $('#loginOk').textContent = `Konto założone. Kliknij link, który wysłaliśmy na ${body.email}, a potem zaloguj się.`; return; }
+    if (loginMode === 'reset') { await api('/api/admin/reset', { body }); $('#loginOk').textContent = 'Jeśli konto istnieje, wysłaliśmy link do zmiany hasła.'; return; }
+    await api('/api/admin/login', { body }); boot();
+  } catch (e) { $('#loginErr').textContent = e.message; }
 };
 $('#logout').onclick = async () => { await api('/api/admin/logout', { body: {} }); location.hash = ''; location.reload(); };
 $('#showArch').onchange = (e) => { S.showArch = e.target.checked; renderNav(); };
@@ -38,7 +60,8 @@ async function loadCamps() {
 
 function renderNav() {
   const regions = [...new Set([...S.regions, ...S.camps.map((c) => c.region)])];
-  $('#campNav').innerHTML = regions.map((rg) => {
+  $('#campNav').innerHTML = `<button class="camp ${location.hash === '#feedback' ? 'on' : ''}" data-go="feedback">💬 Uwagi o aplikacji${S.fbNew ? `<small class="pill acc" style="margin-left:auto">${S.fbNew}</small>` : ''}</button>` +
+    (S.me.role === 'developer' ? `<button class="camp ${location.hash === '#team' ? 'on' : ''}" data-go="team">👥 Zespół panelu</button>` : '') + regions.map((rg) => {
     const cs = S.camps.filter((c) => c.region === rg && (S.showArch || !c.archived));
     if (!cs.length) return '';
     return `<div class="grp">${esc(rg)}</div>` + cs.map((c) => {
@@ -46,14 +69,17 @@ function renderNav() {
       return `<button class="camp ${c.id === S.campId ? 'on' : ''} ${c.archived ? 'arch' : ''}" data-id="${c.id}">${c.today.during ? '<span class="dot live"></span>' : ''}${esc(c.name)}<small>${+d1}.${m1}–${+d2}.${m2}</small></button>`;
     }).join('');
   }).join('');
-  $$('#campNav .camp').forEach((b) => (b.onclick = () => (location.hash = `camp/${b.dataset.id}/${S.tab}`)));
+  $$('#campNav .camp[data-id]').forEach((b) => (b.onclick = () => (location.hash = `camp/${b.dataset.id}/${S.tab}`)));
+  $$('#campNav [data-go]').forEach((b) => (b.onclick = () => (location.hash = b.dataset.go)));
 }
 
 window.addEventListener('hashchange', route);
 function route() {
-  const [, id, tab] = location.hash.match(/^#camp\/(\d+)\/?(\w+)?/) || [];
+  if (location.hash === '#feedback') return feedbackDesk();
+  if (location.hash === '#team') return teamPage();
+  const [, id, tab] = location.hash.match(/^#camp\/([\w-]+)\/?(\w+)?/) || [];
   if (!id) return dashboard();
-  openCamp(+id, tab || 'routes');
+  openCamp(id, tab || 'routes');
 }
 
 function dashboard() {
@@ -111,7 +137,7 @@ function renderRoutes() {
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); uploadFiles([...e.dataTransfer.files].filter((f) => /\.gpx$/i.test(f.name))); };
-  $$('[data-route]').forEach((b) => (b.onclick = () => routeSheet(+b.dataset.route)));
+  $$('[data-route]').forEach((b) => (b.onclick = () => routeSheet(b.dataset.route)));
   $$('[data-dl]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); CC.download(`/api/routes/${b.dataset.dl}/gpx`).then(CC.saveBlob).catch((err) => toast(err.message, 'err')); }));
   $$('[data-editday]').forEach((b) => (b.onclick = () => daySheet(+b.dataset.editday)));
   $('#addDay').onclick = () => daySheet((dayNums.at(-1) || 0) + 1);
@@ -284,21 +310,12 @@ function daySheet(n) {
 
 // ---------- people tab ----------
 async function renderPeople() {
-  $('#page').innerHTML = `<h2>Uczestnicy</h2><p class="lead">Uczestnicy dołączają sami: otwierają link lub aplikację i wpisują kod obozu. Możesz też dodać osobę ręcznie i ustawić grupę.</p>
-    <div class="toolbar"><input class="input" id="pq" placeholder="Szukaj…" style="max-width:260px"><span class="grow"></span><button class="btn" id="padd">＋ Dodaj osobę</button></div>
+  $('#page').innerHTML = `<h2>Uczestnicy</h2><p class="lead">Uczestnicy dołączają sami: otwierają link lub aplikację i wpisują kod obozu. Tu ustawisz grupę, rolę obsługi i telefon.</p>
+    <div class="toolbar"><input class="input" id="pq" placeholder="Szukaj…" style="max-width:260px"><span class="grow"></span><button class="btn" id="padd">Kopiuj zaproszenie z kodem</button></div>
     <div id="ptbl"><p class="empty">Ładowanie…</p></div>`;
   await loadPeople();
   $('#pq').oninput = drawPeople;
-  $('#padd').onclick = () => {
-    const s = sheet(`<h2>Dodaj osobę</h2><label class="field"><span>Imię i nazwisko</span><input id="an"></label><div class="grid2"><label class="field"><span>Grupa</span><input id="ag" placeholder="np. Szybka"></label><label class="field"><span>Telefon</span><input id="ap" type="tel"></label></div>
-      <div class="list"><div class="row"><div class="grow">Obsługa obozu (przewodnik, kierowca busa)<div class="sub">Dostaje alerty SOS i „brak pozycji”</div></div><input type="checkbox" class="sw" id="as"></div></div>
-      <div class="acts"><button class="btn" id="ax">Anuluj</button><button class="btn pri" id="ao">Dodaj</button></div>`);
-    $('#ax', s.el).onclick = s.close;
-    $('#ao', s.el).onclick = async () => {
-      try { await api(`/api/admin/camps/${S.campId}/participants`, { body: { name: $('#an', s.el).value, group: $('#ag', s.el).value, phone: $('#ap', s.el).value, role: $('#as', s.el).checked ? 'staff' : 'rider' } }); s.close(); loadPeople(); toast('Dodano. Osoba dołącza kodem obozu na swoim telefonie.'); }
-      catch (e) { toast(e.message, 'err'); }
-    };
-  };
+  $('#padd').onclick = () => $('#copyInv').click();
 }
 async function loadPeople() { S.people = await api(`/api/admin/camps/${S.campId}/participants`); drawPeople(); }
 function drawPeople() {
@@ -318,12 +335,12 @@ function drawPeople() {
       <td><button class="btn red sm" data-del="${p.id}">Usuń</button></td></tr>`).join('')}</tbody></table>`
     : '<p class="empty">Nikt jeszcze nie dołączył. Wyślij uczestnikom zaproszenie z kodem (przycisk u góry).</p>';
   $$('#ptbl [data-f]').forEach((inp) => (inp.onchange = async () => {
-    const id = +inp.closest('tr').dataset.id;
+    const id = inp.closest('tr').dataset.id;
     try { await api(`/api/admin/participants/${id}`, { method: 'PATCH', body: { [inp.dataset.f]: inp.value } }); const p = S.people.find((x) => x.id === id); p[inp.dataset.f] = inp.value; toast('Zapisano'); }
     catch (e) { toast(e.message, 'err'); }
   }));
   $$('#ptbl [data-del]').forEach((b) => (b.onclick = async () => {
-    const p = S.people.find((x) => x.id === +b.dataset.del);
+    const p = S.people.find((x) => x.id === b.dataset.del);
     if (!confirm(`Usunąć ${p.name} z obozu? Straci dostęp do aplikacji.`)) return;
     await api(`/api/admin/participants/${p.id}`, { method: 'DELETE' }); loadPeople();
   }));
@@ -363,7 +380,7 @@ function drawLive() {
   $('#lrows').innerHTML = list.map((p) => `<div class="lrow ${p.stale ? 'stale' : ''}" data-id="${p.id}"><span class="av" style="background:${p.color}">${esc(initials(p.name))}</span>
     <div class="grow"><div class="n">${esc(p.name)} ${p.role === 'staff' ? '<span class="pill">obsługa</span>' : ''}</div><div class="s">${!p.sharing ? 'lokalizacja ukryta' : !p.ts ? 'brak pozycji' : (p.stale ? '⚠︎ brak sygnału · ' : '') + ago(p.ts) + (p.speed != null && !p.stale ? ` · ${Math.round(p.speed * 3.6)} km/h` : '')}${p.battery != null ? ` · 🔋${Math.round(p.battery * 100)}%` : ''}</div></div>
     ${p.phone ? `<a class="btn sm" href="tel:${esc(p.phone)}" onclick="event.stopPropagation()">📞</a>` : ''}</div>`).join('');
-  $$('#lrows .lrow').forEach((r) => (r.onclick = () => { const p = pos.get(+r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openTooltip(); showTrail(p.id); } }));
+  $$('#lrows .lrow').forEach((r) => (r.onclick = () => { const p = pos.get(r.dataset.id); if (p?.lat != null) { map.setView([p.lat, p.lon], 15); markers.get(p.id)?.openTooltip(); showTrail(p.id); } }));
 }
 let trailLayer;
 async function showTrail(id) {
@@ -497,6 +514,75 @@ function renderSettings() {
     catch (e) { toast(e.message, 'err'); }
   };
   $('#spw').onclick = async () => { try { await api('/api/admin/password', { body: { password: $('#npw').value } }); $('#npw').value = ''; toast('Hasło zmienione'); } catch (e) { toast(e.message, 'err'); } };
+}
+
+// ---------- feedback desk ----------
+const FB_STATUS = CCFeedback.STATUS;
+async function feedbackDesk() {
+  S.campId = null; stream(null);
+  $('#main').innerHTML = `<section class="page"><h2>Uwagi o aplikacji</h2><p class="lead">Zgłoszenia od organizatorów i uczestników — z miejscem na ekranie, rysunkiem i nagraniem głosu.${S.me.role === 'developer' ? '' : ' Status zmienia twórca aplikacji.'}</p>
+    <div class="toolbar"><div class="seg" id="fbf" style="max-width:680px">${[['open', 'Otwarte'], ...Object.entries(FB_STATUS), ['all', 'Wszystkie']].map(([k, l]) => `<button data-f="${k}" class="${(S.fbFilter || 'open') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    <div class="fbgrid"><div class="list fblist" id="fbl"><div class="row sub">Ładowanie…</div></div><div class="fbdetail" id="fbd"><p class="sub" style="color:var(--muted)">Wybierz zgłoszenie z listy.</p></div></div></section>`;
+  renderNav();
+  $$('#fbf button').forEach((b) => (b.onclick = () => { S.fbFilter = b.dataset.f; feedbackDesk(); }));
+  try { S.fb = await api('/api/admin/feedback'); } catch (e) { $('#fbl').innerHTML = `<div class="row">${esc(e.message)}</div>`; return; }
+  S.fbNew = S.fb.filter((f) => f.status === 'new').length; renderNav();
+  drawFbList();
+  if (S.fbSel) fbDetail(S.fbSel);
+}
+function drawFbList() {
+  const f = S.fbFilter || 'open';
+  const list = S.fb.filter((x) => f === 'all' || (f === 'open' ? !['done', 'rejected'].includes(x.status) : x.status === f));
+  $('#fbl').innerHTML = list.map((x) => `<div class="row ${x.id === S.fbSel ? 'on' : ''}" data-fb="${x.id}"><div class="grow"><b>${esc((x.note || x.target || 'Uwaga').slice(0, 90))}</b><div class="sub">${esc(x.name || x.email || 'uczestnik')} · ${x.app === 'admin' ? 'panel' : 'aplikacja'} · ${ago(x.createdAt)}${x.hasDrawing ? ' · ✏️' : ''}${x.hasVoice ? ' · 🎙️' : ''}</div></div><span class="fbstat ${x.status}">${FB_STATUS[x.status] || x.status}</span></div>`).join('') || '<div class="row sub">Brak zgłoszeń w tym widoku.</div>';
+  $$('#fbl [data-fb]').forEach((r) => (r.onclick = () => { S.fbSel = r.dataset.fb; drawFbList(); fbDetail(r.dataset.fb); }));
+}
+async function fbDetail(id) {
+  const x = S.fb.find((f) => f.id === id); if (!x) return;
+  const dev = S.me.role === 'developer';
+  const roleName = x.role === 'rider' ? 'uczestnik' : x.role === 'developer' ? 'twórca' : 'organizator';
+  $('#fbd').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><b style="font-size:17px">${esc(x.title || 'Uwaga')}</b><span class="fbstat ${x.status}">${FB_STATUS[x.status]}</span></div>
+    <p style="white-space:pre-wrap;margin:10px 0">${esc(x.note || '(bez tekstu)')}</p>
+    <div class="fbmeta"><span>Element</span><span>🎯 ${esc(x.target || 'Cały ekran')}</span><span>Ekran</span><span>${esc(x.page || '')}</span><span>Od</span><span>${esc(x.name || '')} ${x.email ? '· ' + esc(x.email) : ''} (${roleName})</span><span>Kiedy</span><span>${new Date(x.createdAt).toLocaleString('pl-PL')}</span><span>Urządzenie</span><span>${esc(x.viewport || '')} · ${esc((x.ua || '').replace(/^Mozilla\/5.0 /, '').slice(0, 90))}</span><span>Wersja</span><span>${esc(x.version || '')}</span></div>
+    <div id="fbfiles">${x.hasDrawing || x.hasVoice ? '<p class="sub" style="color:var(--muted)">Ładowanie rysunku i nagrania…</p>' : ''}</div>
+    ${dev ? `<div class="sec-h" style="margin:14px 4px 7px">Obsługa</div>
+      <div class="grid2"><label class="field"><span>Status</span><select id="fbs">${Object.entries(FB_STATUS).map(([k, l]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>Kto się zajmuje</span><input id="fba" value="${esc(x.assignee || '')}" placeholder="np. Kuba"></label></div>
+      <label class="field" id="fbrw" ${x.status === 'rejected' ? '' : 'hidden'}><span>Powód odrzucenia (zobaczy go autor)</span><input id="fbr" value="${esc(x.reason || '')}"></label>
+      <label class="field"><span>Odpowiedź dla autora (widzi ją w „Moje zgłoszenia”)</span><textarea id="fbrep">${esc(x.reply || '')}</textarea></label>
+      <label class="field"><span>Notatka wewnętrzna</span><textarea id="fbn">${esc(x.internalNote || '')}</textarea></label>
+      <button class="btn pri" id="fbsave">Zapisz</button>` : x.reply ? `<div class="fbk-reply">💬 ${esc(x.reply)}</div>` : ''}
+    ${(x.history || []).length ? `<div class="fbhist">${x.history.map((h) => `${new Date(h.at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(h.by)}: ${h.what === 'status' ? 'status → ' + (FB_STATUS[h.to] || h.to) : h.what === 'assignee' ? 'osoba → ' + esc(h.to || '—') : h.what === 'reply' ? 'odpowiedź' : 'notatka'}`).join('<br>')}</div>` : ''}`;
+  if (dev) {
+    $('#fbs').onchange = () => ($('#fbrw').hidden = $('#fbs').value !== 'rejected');
+    $('#fbsave').onclick = async () => {
+      try {
+        const upd = await api(`/api/admin/feedback/${id}`, { method: 'PATCH', body: { status: $('#fbs').value, assignee: $('#fba').value, reason: $('#fbr').value, internalNote: $('#fbn').value, reply: $('#fbrep').value } });
+        Object.assign(x, upd); S.fbNew = S.fb.filter((f) => f.status === 'new').length; renderNav(); drawFbList(); fbDetail(id); toast('Zapisano');
+      } catch (e) { toast(e.message, 'err'); }
+    };
+  }
+  if (x.hasDrawing || x.hasVoice) {
+    const files = await api(`/api/admin/feedback/${id}/files`).catch(() => ({}));
+    if (S.fbSel !== id || !$('#fbfiles')) return;
+    $('#fbfiles').innerHTML = (files.drawing ? `<img class="draw" src="${files.drawing}" alt="Rysunek do uwagi">` : '') + (files.voice ? `<audio controls src="${files.voice}"></audio>` : '');
+  }
+}
+
+async function teamPage() {
+  S.campId = null; stream(null); renderNav();
+  $('#main').innerHTML = `<section class="page" style="max-width:760px"><h2>Zespół panelu</h2><p class="lead">Kto może logować się do panelu organizatora. Osoba zakłada konto przyciskiem „Załóż konto” na ekranie logowania i potwierdza e-mail — dostęp dostaje tylko adres z tej listy.</p>
+    <div class="list" id="team"><div class="row sub">Ładowanie…</div></div>
+    <div class="grid2"><label class="field"><span>E-mail</span><input id="tm" type="email" placeholder="bartek@…"></label><label class="field"><span>Imię</span><input id="tn" placeholder="Bartek"></label></div>
+    <div class="toolbar"><select class="input" id="tr" style="max-width:220px"><option value="organizer">Organizator</option><option value="developer">Twórca aplikacji</option></select><button class="btn pri" id="tadd">Dodaj</button></div></section>`;
+  const load = async () => {
+    try {
+      const t = await api('/api/admin/team');
+      $('#team').innerHTML = t.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name || m.id)}</b><div class="sub">${esc(m.id)}</div></div><span class="pill ${m.role === 'developer' ? 'acc' : ''}">${m.role === 'developer' ? 'twórca' : 'organizator'}</span>${m.id !== S.me.email.toLowerCase() ? `<button class="btn red sm" data-rm="${esc(m.id)}">Usuń</button>` : ''}</div>`).join('');
+      $$('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm(`Odebrać dostęp ${b.dataset.rm}?`)) return; await api(`/api/admin/team/${encodeURIComponent(b.dataset.rm)}`, { method: 'DELETE' }); load(); }));
+    } catch (e) { $('#team').innerHTML = `<div class="row">${esc(e.message)}</div>`; }
+  };
+  $('#tadd').onclick = async () => { try { await api(`/api/admin/team/${encodeURIComponent($('#tm').value)}`, { method: 'PUT', body: { name: $('#tn').value, role: $('#tr').value } }); $('#tm').value = ''; $('#tn').value = ''; toast('Dodano — ta osoba może teraz założyć konto'); load(); } catch (e) { toast(e.message, 'err'); } };
+  load();
 }
 
 boot();
