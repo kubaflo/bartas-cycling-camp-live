@@ -74,7 +74,13 @@ window.CCFeedback = (() => {
   }
   async function snapshot(el) {
     try {
-      const node = el || document.querySelector('.scr.on') || document.querySelector('#main') || document.body;
+      let node = el || document.querySelector('.scr.on') || document.querySelector('#main') || document.body;
+      // a tiny target (a button, a pill) gets blown up and blurry in the drawing: widen to a parent with context
+      while (node.parentElement && node.parentElement !== document.body) {
+        const q = node.getBoundingClientRect();
+        if (q.width >= 360 && q.height >= 110) break;
+        node = node.parentElement;
+      }
       const r = node.getBoundingClientRect();
       const w = Math.min(Math.round(r.width), 1400), h = Math.min(Math.round(r.height), 1400);
       if (w < 20 || h < 20) return null;
@@ -82,12 +88,13 @@ window.CCFeedback = (() => {
       inline(node, clone);
       clone.querySelectorAll('img, canvas, video, iframe').forEach((x) => x.remove());
       const xhtml = new XMLSerializer().serializeToString(clone);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;overflow:hidden;background:#fff">${xhtml}</div></foreignObject></svg>`;
+      const k = Math.min(2, window.devicePixelRatio || 1); // sharp on retina screens
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w * k}" height="${h * k}" viewBox="0 0 ${w} ${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;overflow:hidden;background:#fff">${xhtml}</div></foreignObject></svg>`;
       const img = new Image();
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
       await img.decode();
-      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
-      cv.getContext('2d').drawImage(img, 0, 0);
+      const cv = Object.assign(document.createElement('canvas'), { width: w * k, height: h * k });
+      cv.getContext('2d').drawImage(img, 0, 0, w * k, h * k);
       return cv.toDataURL('image/png'); // throws where the canvas is tainted
     } catch { return null; }
   }

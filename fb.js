@@ -495,6 +495,13 @@
   });
   on('GET', '/api/admin/feedback', async () => { await adminMe(); return (await all(F.query(col('feedback'), F.orderBy('createdAt', 'desc'), F.limit(300)))); });
   on('GET', '/api/admin/feedback/:id/files', async ({ p }) => { await adminMe(); const fs2 = await all(col('feedback', p.id, 'files')); return Object.fromEntries(fs2.map((f) => [f.id, f.data])); });
+  on('DELETE', '/api/admin/feedback/:id', async ({ p }) => {
+    const me = await adminMe();
+    if (me.role !== 'developer') throw err(403, 'Tylko osoba rozwijająca aplikację usuwa zgłoszenia');
+    for (const x of await all(col('feedback', p.id, 'files'))) await F.deleteDoc(d('feedback', p.id, 'files', x.id));
+    await F.deleteDoc(d('feedback', p.id));
+    return { ok: true };
+  });
   on('PATCH', '/api/admin/feedback/:id', async ({ p, b }) => {
     const me = await adminMe();
     if (me.role !== 'developer') throw err(403, 'Tylko osoba rozwijająca aplikację zmienia status');

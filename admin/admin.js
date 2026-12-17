@@ -563,10 +563,11 @@ async function fbDetail(id) {
       <label class="field" id="fbrw" ${x.status === 'rejected' ? '' : 'hidden'}><span>Powód odrzucenia (zobaczy go autor)</span><input id="fbr" value="${esc(x.reason || '')}"></label>
       <label class="field"><span>Odpowiedź dla autora (widzi ją w „Moje zgłoszenia”)</span><textarea id="fbrep">${esc(x.reply || '')}</textarea></label>
       <label class="field"><span>Notatka wewnętrzna</span><textarea id="fbn">${esc(x.internalNote || '')}</textarea></label>
-      <button class="btn pri" id="fbsave">Zapisz</button>` : x.reply ? `<div class="fbk-reply">${esc(x.reply)}</div>` : ''}
+      <button class="btn pri" id="fbsave">Zapisz</button>${S.me.panel ? '' : ' <button class="btn red" id="fbdel">Usuń zgłoszenie</button>'}` : x.reply ? `<div class="fbk-reply">${esc(x.reply)}</div>` : ''}
     ${(x.history || []).length ? `<div class="fbhist">${x.history.map((h) => `${new Date(h.at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })} · ${esc(h.by)}: ${h.what === 'status' ? 'status → ' + (FB_STATUS[h.to] || h.to) : h.what === 'assignee' ? 'osoba → ' + esc(h.to || '—') : h.what === 'reply' ? 'odpowiedź' : 'notatka'}`).join('<br>')}</div>` : ''}`;
   if (dev) {
     $('#fbs').onchange = () => ($('#fbrw').hidden = $('#fbs').value !== 'rejected');
+    if ($('#fbdel')) $('#fbdel').onclick = async () => { if (!confirm('Usunąć to zgłoszenie razem z rysunkiem i nagraniem?')) return; try { await api(`/api/admin/feedback/${x.id}`, { method: 'DELETE' }); S.fbSel = null; feedbackDesk(); toast('Usunięto'); } catch (e) { toast(e.message, 'err'); } };
     $('#fbsave').onclick = async () => {
       try {
         const upd = await api(`/api/admin/feedback/${id}`, { method: 'PATCH', body: { status: $('#fbs').value, assignee: $('#fba').value, reason: $('#fbr').value, internalNote: $('#fbn').value, reply: $('#fbrep').value } });
