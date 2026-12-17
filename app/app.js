@@ -271,7 +271,7 @@ function distKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 function drawLive() {
-  if (!S.map || S.screen !== 'map') return;
+  if (!S.map || S.screen !== 'map' || !S.data) return;
   const { map, markers } = S.map;
   const meId = S.data.me.id;
   const list = [...S.live.values()].map((p) => ({ ...p, stale: p.ts ? (Date.now() - p.ts) / 60000 > 10 : true }));

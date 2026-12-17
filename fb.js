@@ -70,9 +70,12 @@
   (() => { const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{12,})/); if (m) { ls[PANEL_KEY] = m[1]; history.replaceState(null, '', location.href.replace(/[#&]k=[A-Za-z0-9_-]+/, '').replace(/#$/, '')); } })();
   async function adminMe() {
     const u = auth.currentUser;
-    if (u && !u.isAnonymous && u.email) return emailAdmin(u);
-    if (adminCache?.uid === u?.uid && adminCache) return adminCache;
     const key = ls[PANEL_KEY];
+    if (u && !u.isAnonymous && u.email) {
+      try { return await emailAdmin(u); }
+      catch (e) { if (!key) throw e; adminCache = null; await F.signOut(auth); } // the panel link wins over an unfinished e-mail login
+    }
+    if (adminCache?.uid === auth.currentUser?.uid && adminCache) return adminCache;
     if (!key) throw err(401, 'Otwórz panel linkiem, który dostałeś od Kuby.');
     if (!auth.currentUser) await F.signInAnonymously(auth);
     const ref = d('panelSessions', uid());
