@@ -66,9 +66,26 @@
 
   // ---------- admin identity ----------
   let adminCache = null;
+  const PANEL_KEY = 'ccPanelKey';
+  (() => { const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{12,})/); if (m) { ls[PANEL_KEY] = m[1]; history.replaceState(null, '', location.href.replace(/[#&]k=[A-Za-z0-9_-]+/, '').replace(/#$/, '')); } })();
   async function adminMe() {
     const u = auth.currentUser;
-    if (!u || u.isAnonymous || !u.email) throw err(401, 'Zaloguj się');
+    if (u && !u.isAnonymous && u.email) return emailAdmin(u);
+    if (adminCache?.uid === u?.uid && adminCache) return adminCache;
+    const key = ls[PANEL_KEY];
+    if (!key) throw err(401, 'Otwórz panel linkiem, który dostałeś od Kuby.');
+    if (!auth.currentUser) await F.signInAnonymously(auth);
+    const ref = d('panelSessions', uid());
+    const has = await F.getDoc(ref).then((x) => x.exists()).catch(() => false);
+    if (!has) {
+      try { await F.setDoc(ref, { key, createdAt: Date.now(), ua: navigator.userAgent.slice(0, 200) }); }
+      catch { delete ls[PANEL_KEY]; throw err(401, 'Ten link do panelu jest nieaktualny — poproś Kubę o nowy.'); }
+    }
+    const cfg = data(await F.getDoc(d('config', 'public'))) || {};
+    adminCache = { uid: uid(), id: uid(), email: '', name: 'Bartek', role: 'developer', panel: true, vapidKey: cfg.vapidKey || '', strava: !!cfg.strava };
+    return adminCache;
+  }
+  async function emailAdmin(u) {
     await u.reload().catch(() => {});
     if (!auth.currentUser.emailVerified) throw err(403, 'Potwierdź adres e-mail — wysłaliśmy link na ' + u.email);
     if (adminCache?.uid === u.uid) return adminCache;
@@ -436,7 +453,7 @@
     const s = b.subscription || b;
     if (!s?.endpoint || !/^https:\/\//.test(s.endpoint) || !s.keys?.p256dh || !s.keys?.auth) throw err(400, 'Niepoprawna subskrypcja');
     const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.endpoint))), (x) => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
-    await F.setDoc(d('pushSubs', id), { uid: u, admin, campId, email: admin ? auth.currentUser.email : null, endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, createdAt: Date.now(), ua: navigator.userAgent.slice(0, 200) });
+    await F.setDoc(d('pushSubs', id), { uid: u, admin, campId, email: admin ? (auth.currentUser.email || 'panel') : null, endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, createdAt: Date.now(), ua: navigator.userAgent.slice(0, 200) });
   }
   on('GET', '/api/group', async () => {
     const m = await needMe(); const c = await loadCamp(myCamp());

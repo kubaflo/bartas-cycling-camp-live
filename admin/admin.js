@@ -12,11 +12,17 @@ async function boot() {
     S.me = await api('/api/admin/me');
     $('#login').hidden = true; $('#shell').hidden = false;
     $('#whoName').textContent = S.me.name;
+    if (S.me.panel) $('#logout').hidden = true;
     $('#fbOpen').onclick = () => CCFeedback.open({ app: 'admin', campId: S.campId });
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js', { scope: '../' }).catch(() => {});
     await loadCamps();
     route();
   } catch (e) {
+    if (e.status === 401 && !/Zaloguj/.test(e.message)) {
+      $('#shell').hidden = true; $('#login').hidden = false;
+      $('#loginForm').innerHTML = `<img src="../img/logo.png" alt="Bartas Cycling Camp" class="login-logo"><h1>Panel organizatora</h1><p style="text-align:center;color:var(--ink2)">${esc(e.message)}</p>`;
+      return;
+    }
     if (e.status === 401 || e.status === 403) {
       $('#shell').hidden = true; $('#login').hidden = false;
       if (e.status === 403) { $('#loginErr').innerHTML = esc(e.message) + (/Potwierdź/.test(e.message) ? ' <button type="button" class="link" id="reVerify">Wyślij link ponownie</button>' : ''); $('#reVerify')?.addEventListener('click', () => api('/api/admin/verify', { body: {} }).then(() => toast('Wysłano link'))); }
@@ -577,7 +583,7 @@ async function teamPage() {
   const load = async () => {
     try {
       const t = await api('/api/admin/team');
-      $('#team').innerHTML = t.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name || m.id)}</b><div class="sub">${esc(m.id)}</div></div><span class="pill ${m.role === 'developer' ? 'acc' : ''}">${m.role === 'developer' ? 'twórca' : 'organizator'}</span>${m.id !== S.me.email.toLowerCase() ? `<button class="btn red sm" data-rm="${esc(m.id)}">Usuń</button>` : ''}</div>`).join('');
+      $('#team').innerHTML = t.map((m) => `<div class="row"><div class="grow"><b>${esc(m.name || m.id)}</b><div class="sub">${esc(m.id)}</div></div><span class="pill ${m.role === 'developer' ? 'acc' : ''}">${m.role === 'developer' ? 'twórca' : 'organizator'}</span>${m.id !== (S.me.email || '').toLowerCase() ? `<button class="btn red sm" data-rm="${esc(m.id)}">Usuń</button>` : ''}</div>`).join('');
       $$('[data-rm]').forEach((b) => (b.onclick = async () => { if (!confirm(`Odebrać dostęp ${b.dataset.rm}?`)) return; await api(`/api/admin/team/${encodeURIComponent(b.dataset.rm)}`, { method: 'DELETE' }); load(); }));
     } catch (e) { $('#team').innerHTML = `<div class="row">${esc(e.message)}</div>`; }
   };

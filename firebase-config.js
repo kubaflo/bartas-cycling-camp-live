@@ -7,4 +7,4 @@ window.CC_FIREBASE = {
   "messagingSenderId": "270636800902",
   "appId": "1:270636800902:web:141a722e88777c78adea07"
 };
-window.CC_VERSION = "2026-12-17 13:46";
+window.CC_VERSION = "2026-12-17 13:59";
