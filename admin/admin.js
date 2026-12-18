@@ -339,8 +339,9 @@ const thumb = (u) => String(u).replace(/=w2048$/, '=w360-h240-c');
 function coverPicker(current, el, albumLink = () => S.d?.camp?.photoAlbum || '') {
   let val = current;
   const draw = () => {
-    el.innerHTML = `<label class="fromalbum">${icon('image')}Z albumu…</label>` + PHOTOS.map((p) => `<button type="button" class="${p === val ? 'on' : ''}" style="background-image:url('${p}')" data-p="${p}" aria-label="Zdjęcie"></button>`).join('') +
-      (val && !PHOTOS.includes(val) ? `<button type="button" class="on" style="background-image:url('${esc(thumb(val))}')"></button>` : '') +
+    // old stock photos are gone from the choice: covers come from the camp's album or an own upload
+    el.innerHTML = `<label class="fromalbum">${icon('image')}Z albumu…</label>` + [].map((p) => `<button type="button" class="${p === val ? 'on' : ''}" style="background-image:url('${p}')" data-p="${p}" aria-label="Zdjęcie"></button>`).join('') +
+      (val ? `<button type="button" class="on" style="background-image:url('${esc(thumb(val))}')"></button>` : '') +
       `<label>Własne zdjęcie…<input type="file" accept="image/*" hidden></label>`;
     $$('button[data-p]', el).forEach((b) => (b.onclick = () => { val = b.dataset.p; draw(); }));
     $('.fromalbum', el).onclick = async () => {

@@ -510,6 +510,7 @@
   }
   on('POST', '/api/strava/start', async ({ b }) => stravaFn('/start', { ret: b.ret === 'app' ? 'app' : 'web' }));
   on('POST', '/api/strava/sync', async () => stravaFn('/sync'));
+  on('POST', '/api/strava/link', async () => stravaFn('/link'));
   on('DELETE', '/api/strava', async () => stravaFn('/disconnect'));
 
   // ---------- feedback ----------
