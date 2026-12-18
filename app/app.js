@@ -199,12 +199,14 @@ async function renderRoute(arg) {
     <div class="btnrow"><button class="btn" id="gpxBtn">${icon('download')}GPX do licznika</button>${r.stravaRoute ? `<a class="btn" href="${esc(r.stravaRoute)}" target="_blank" rel="noopener">Strava</a>` : ''}</div>
     ${r.wpts.length ? `<div class="sec-h">Na trasie</div><div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row tap" data-ll="${w.lat},${w.lon}"><span class="wpi" style="background:${c}">${ic}</span><div class="grow">${esc(w.name)}${l !== w.name || w.desc ? `<div class="sub">${[l !== w.name ? l : '', w.desc ? esc(w.desc) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub num">${w.km} km</span></div>`; }).join('')}</div>` : ''}
     <p class="sec-f" style="margin-top:0">Plik GPX zaimportujesz do Garmina, Wahoo, Komoota lub telefonu. Aplikacja nie łączy się z licznikiem — lokalizację wysyła telefon.</p>`;
-  const map = L.map('rmap', { zoomControl: false, attributionControl: false }).setView([27.93, -15.6], 10);
+  const map = L.map('rmap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([27.93, -15.6], 10);
   const bl = baseLayers(L); bl['Teren'].addTo(map);
   const line = L.polyline(r.track.map((p) => [p[0], p[1]]), { color: '#FF5A1F', weight: 5 }).addTo(map);
   L.circleMarker([r.track[0][0], r.track[0][1]], { radius: 7, color: '#fff', weight: 3, fillColor: '#34C759', fillOpacity: 1 }).addTo(map);
   r.wpts.forEach((w) => { const [ic, c] = wpInfo(w); L.marker([w.lat, w.lon], { icon: L.divIcon({ className: 'wp-ic', html: `<div class="wp" style="--c:${c}">${ic}</div>`, iconSize: [26, 26] }) }).addTo(map).bindTooltip(esc(w.name)); });
   map.fitBounds(line.getBounds(), { padding: [16, 16] });
+  // fit again once the page has its real size (images and the slide-in change it)
+  { const fit = () => { map.invalidateSize(false); map.fitBounds(line.getBounds(), { padding: [16, 16], animate: false }); }; const ro = new ResizeObserver(fit); ro.observe($('#rmap')); requestAnimationFrame(fit); setTimeout(fit, 350); setTimeout(() => ro.disconnect(), 1500); }
   $$('[data-ll]', el).forEach((row) => (row.onclick = () => { map.setView(row.dataset.ll.split(',').map(Number), 15); $('#rmap').scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
   $('#gpxBtn').onclick = async () => {
     try {

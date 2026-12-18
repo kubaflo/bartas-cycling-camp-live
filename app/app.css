@@ -18,6 +18,8 @@ body { background: #000; }
 .joincamp img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; }
 .joincamp b { display: block; font-size: 17px; }
 .join .back { color: #fff; opacity: .8; display: block; margin: 14px auto 0; }
+.join-in { padding-top: calc(16px + env(safe-area-inset-top)); }
+@media (max-height: 640px) { .join-logo { display: none; } .join h1 { font-size: 28px; } }
 .join .err { color: #FF8A80; min-height: 1.2em; margin: 10px 0 0; text-align: center; font-weight: 500; }
 
 /* screens */

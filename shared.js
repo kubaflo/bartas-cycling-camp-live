@@ -57,12 +57,12 @@ window.CC = (() => {
   const wpInfo = (w) => { const t = Object.keys(WP).find((k) => (w.type || "").toLowerCase().includes(k.toLowerCase())) || (/(kaw|caf|coffee)/i.test(w.name) ? "Coffee" : /(wod|płyn|plyn|water|fuente)/i.test(w.name) ? "Water" : /(obiad|lunch|jedz|food)/i.test(w.name) ? "Food" : /(zbi|start|meet)/i.test(w.name) ? "Checkpoint" : /(szczyt|pico|summit|przełęcz)/i.test(w.name) ? "Summit" : null); const [n, c, l] = WP[t] || ["dot", "#495057", "Punkt"]; return [icon(n), c, l]; };
 
   function baseLayers(L) {
-    const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles © Esri' });
+    const streets = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
     const sat = L.layerGroup([
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Imagery © Esri' }),
-      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18 }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, detectRetina: true, attribution: 'Imagery © Esri' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }),
     ]);
-    const topo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 18, attribution: 'Tiles © Esri' });
+    const topo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, attribution: 'Tiles © Esri' });
     return { 'Mapa': streets, 'Teren': topo, 'Satelita': sat };
   }
 

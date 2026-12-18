@@ -29,7 +29,8 @@
       : fa.getAuth(a);
     let cache;
     try { cache = fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }); } catch { cache = undefined; }
-    db = fs.initializeFirestore(a, cache && !useEmu ? { localCache: cache } : {}, DB_ID);
+    // iOS web views stall on Firestore's streaming channel for ~30 s before falling back: the app goes straight to long polling
+    db = fs.initializeFirestore(a, { ...(cache && !useEmu ? { localCache: cache } : {}), ...(window.CC_FIREBASE_LOCAL ? { experimentalForceLongPolling: true } : {}) }, DB_ID);
     if (useEmu) { fa.connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); fs.connectFirestoreEmulator(db, '127.0.0.1', 8085); }
     await new Promise((res) => { const off = fa.onAuthStateChanged(auth, () => { off(); res(); }); });
   })();
