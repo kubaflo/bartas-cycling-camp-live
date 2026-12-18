@@ -19,7 +19,15 @@ async function boot() {
   } catch (e) {
     if (e.status === 401 && !/Zaloguj/.test(e.message)) {
       $('#shell').hidden = true; $('#login').hidden = false;
-      $('#loginForm').innerHTML = `<img src="../img/logo.png" alt="Bartas Cycling Camp" class="login-logo"><h1>Panel organizatora</h1><p style="text-align:center;color:var(--ink2)">${esc(e.message)}</p>`;
+      $('#loginForm').innerHTML = `<img src="../img/logo.png" alt="Bartas Cycling Camp" class="login-logo"><h1>Panel organizatora</h1><p class="keymsg">${esc(e.message)}</p>
+        <label class="field"><span>Link do panelu</span><input name="panelLink" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Wklej link od Kuby"></label>
+        <p class="err" id="loginErr" role="alert"></p><button class="btn pri block">Otwórz panel</button>`;
+      $('#loginForm').onsubmit = (ev) => {
+        ev.preventDefault();
+        const m = $('#loginForm [name=panelLink]').value.trim().match(/(?:^|[#&?]k=)([A-Za-z0-9_-]{12,})\s*$/);
+        if (!m) { $('#loginErr').textContent = 'To nie wygląda na link do panelu. Skopiuj cały link od Kuby.'; return; }
+        localStorage.ccPanelKey = m[1]; location.reload();
+      };
       return;
     }
     if (e.status === 401 || e.status === 403) {
