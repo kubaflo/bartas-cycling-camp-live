@@ -175,15 +175,13 @@ function renderRoutes() {
 // ---------- photos of each day: links to the camp's Google Photos album (nothing uploaded) ----------
 async function loadDayPhotos(fresh) {
   const camp = S.d.camp;
-  if (!camp.photoAlbum) {
-    $$('.dphotos').forEach((el) => { $('.sub', el).innerHTML = 'Dodaj link do albumu Google Photos w <a href="#camp/' + camp.id + '/settings">ustawieniach obozu</a>'; $('[data-dpedit]', el).hidden = true; });
-    return;
-  }
+  if (!camp.photoAlbum) return;
   try { S.dp = await api(`/api/admin/camps/${camp.id}/dayphotos`, { body: { fresh } }); }
   catch (e) { $$('.dphotos .sub').forEach((x) => (x.textContent = e.message)); return; }
   $$('.dphotos').forEach((el) => {
     const v = S.dp.days[el.dataset.dp] || { photos: [], picked: false };
-    $('.sub', el).textContent = v.photos.length ? `${v.photos.length} ${v.picked ? '· wybrane przez Ciebie' : '· z albumu wg daty zdjęcia'}` : 'brak zdjęć';
+    $('.sub', el).textContent = v.photos.length ? `${v.photos.length} ${v.picked ? '· wybrane przez Ciebie' : '· z dnia zdjęcia'}` : 'brak zdjęć z tego dnia';
+    $('[data-dpedit]', el).textContent = v.photos.length ? 'Zarządzaj' : 'Dodaj z albumu';
     $('.dstrip', el).innerHTML = v.photos.slice(0, 12).map((p) => `<img referrerpolicy="no-referrer" data-src="${esc(p.u)}=w200-h200-c" alt="">`).join('') + (v.photos.length > 12 ? `<span class="more">+${v.photos.length - 12}</span>` : '');
     lazyThumbs(el, document);
   });
@@ -238,9 +236,15 @@ function albumMultiPicker(link, already) {
 
 function dayCard(n, d = {}, rs, camp) {
   const today = camp.today.during && camp.today.day === n;
-  const cover = d.cover || rs[0] && PHOTOS[(n - 1) % PHOTOS.length] || PHOTOS[0];
+  const empty = !rs.length && !d.title && !d.note && !d.cover;
+  if (empty) return `<article class="daycard empty ${today ? 'today' : ''}">
+    <div class="dayhead"><div class="dn">Dzień ${n} · ${fmtDay(camp.startDate, n)}${today ? ' · dziś' : ''}</div><div class="dt">Dzień ${n}</div></div>
+    <div class="dayadd"><span class="hint">Pusty dzień</span><button class="btn sm" data-editday="${n}">${icon('chat')}Dodaj opis</button><button class="btn sm" data-addgpx="${n}">${icon('map')}Dodaj trasę (GPX)</button></div>
+    ${camp.photoAlbum ? `<div class="dphotos" data-dp="${n}"><div class="dph"><b>${icon('image')}Zdjęcia</b><span class="sub">ładuję…</span><button class="link" data-dpedit="${n}">Zarządzaj</button></div><div class="dstrip"></div></div>` : ''}
+  </article>`;
+  const cover = d.cover || (rs.length ? PHOTOS[(n - 1) % PHOTOS.length] : '');
   return `<article class="daycard ${today ? 'today' : ''}">
-    <div class="daycover" style="background-image:url('${esc(cover)}')"><button class="edit" data-editday="${n}">Edytuj</button>
+    <div class="daycover ${cover ? '' : 'nocover'}" style="${cover ? `background-image:url('${esc(cover)}')` : ''}"><button class="edit" data-editday="${n}">Edytuj</button>
       <div class="dn">Dzień ${n} · ${fmtDay(camp.startDate, n)}${today ? ' · dziś' : ''}</div><div class="dt">${esc(d.title || (d.rest ? 'Odpoczynek' : 'Dzień ' + n))}</div></div>
     <div class="dayroutes">${d.note ? `<div class="dnote">${esc(d.note)}</div>` : ''}
       ${rs.map((r) => `<div class="vrow" data-route="${r.id}" style="cursor:pointer">
@@ -249,9 +253,9 @@ function dayCard(n, d = {}, rs, camp) {
           <div class="s num">${r.km} km · ↑ ${r.gain} m · max ${r.maxEle ?? '—'} m · ${r.wpts.length} pkt</div></div>
         <div class="mini">${profileSvg(r.profile, { h: 34, w: 150 })}</div>
         <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">${icon('download')}GPX</button></div>
-      </div>`).join('') || `<div class="empty" style="padding:18px 14px">${d.rest ? 'Dzień wolny — bez trasy' : 'Ten dzień nie ma jeszcze trasy. Możesz go zostawić bez trasy albo dodać GPX.'}</div>`}
-      <div class="dayadd"><button class="btn sm" data-addgpx="${n}">${icon('map')}Dodaj trasę (GPX)</button>${!d.title && !d.note ? `<button class="btn sm" data-editday="${n}">${icon('chat')}Dodaj tytuł i opis</button>` : ''}</div>
-      <div class="dphotos" data-dp="${n}"><div class="dph"><b>${icon('image')}Zdjęcia dnia</b><span class="sub">ładuję…</span><button class="btn sm" data-dpedit="${n}">Zarządzaj zdjęciami</button></div><div class="dstrip"></div></div>
+      </div>`).join('')}
+      <div class="dayadd">${rs.length ? '' : `<span class="hint">${d.rest ? 'Dzień wolny — bez trasy' : 'Bez trasy'}</span>`}<button class="btn sm" data-addgpx="${n}">${icon('map')}${rs.length ? 'Dodaj wariant (GPX)' : 'Dodaj trasę (GPX)'}</button></div>
+      ${camp.photoAlbum ? `<div class="dphotos" data-dp="${n}"><div class="dph"><b>${icon('image')}Zdjęcia</b><span class="sub">ładuję…</span><button class="link" data-dpedit="${n}">Zarządzaj</button></div><div class="dstrip"></div></div>` : ''}
     </div></article>`;
 }
 

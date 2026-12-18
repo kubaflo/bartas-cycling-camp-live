@@ -235,8 +235,8 @@
     if (a) {
       const dateOf = (t) => localDate(c.tz, t);
       const inCamp = a.photos.filter((p) => { const x = dateOf(p.t); return x >= c.startDate && x <= c.endDate; });
-      if (inCamp.length) inCamp.forEach((p) => { const n = dayDiff(c.startDate, dateOf(p.t)) + 1; (auto[n] ||= []).push(p); });
-      else { const dates = [...new Set(a.photos.map((p) => dateOf(p.t)))].sort().slice(0, len); a.photos.forEach((p) => { const i = dates.indexOf(dateOf(p.t)); if (i >= 0) (auto[i + 1] ||= []).push(p); }); }
+      // only photos actually taken during this camp's dates
+      inCamp.forEach((p) => { const n = dayDiff(c.startDate, dateOf(p.t)) + 1; (auto[n] ||= []).push(p); });
     }
     for (let n = 1; n <= len; n++) { const dd = days.find((x) => x.day === n); const pick = dd?.photos; out[n] = { photos: Array.isArray(pick) ? pick : (auto[n] || []), picked: Array.isArray(pick) }; }
     return out;

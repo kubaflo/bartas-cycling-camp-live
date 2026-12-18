@@ -284,3 +284,26 @@ body { background: #fff; }
 .dayadd { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; }
 .dayadd svg.i { width: 15px; height: 15px; }
 .daycard .dt { cursor: pointer; }
+
+/* ---- day cards, cleaner ---- */
+.dayroutes { min-width: 0; padding: 6px 0 12px; display: flex; flex-direction: column; }
+.daycover.nocover { background: linear-gradient(160deg, #5A6270, #2C3038); }
+.dayadd { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px 0; }
+.dayadd .hint { color: var(--muted); font-size: 13px; margin-right: auto; }
+.dayadd svg.i { width: 15px; height: 15px; }
+.dphotos { margin: 12px 16px 0; padding: 12px 0 0; border-top: .5px solid var(--line); min-width: 0; }
+.dph { margin-bottom: 8px; }
+.dph b { font-size: 13px; }
+.dph .link { color: var(--acc); font-weight: 600; font-size: 13px; background: none; border: 0; padding: 0; cursor: pointer; }
+.dstrip { max-width: 100%; }
+.dstrip img, .dstrip .more { width: 56px; height: 56px; }
+/* an empty day: one compact row, no stock photo */
+.daycard.empty { display: grid; grid-template-columns: 200px 1fr; align-items: center; padding: 14px 0; margin-bottom: 10px; background: var(--bg); }
+.daycard.empty .dayhead { padding: 0 16px; }
+.daycard.empty .dn { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.daycard.empty .dt { font-size: 17px; font-weight: 700; color: var(--ink); }
+.daycard.empty .dayadd { padding: 0 16px; }
+.daycard.empty .dphotos { grid-column: 1 / -1; }
+@media (max-width: 900px) { .daycard.empty { grid-template-columns: 1fr; gap: 10px; } }
+.daycard.empty .dayhead { text-align: left; }
+.daycard.empty .dayadd .btn { background: #fff; }
