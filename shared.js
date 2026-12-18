@@ -69,7 +69,7 @@ window.CC = (() => {
   function riderIcon(L, p, { me = false, stale = false } = {}) {
     return L.divIcon({
       className: 'rider-ic',
-      html: `<div class="rider ${stale ? 'stale' : ''} ${me ? 'me' : ''}" style="--c:${p.color}"><span>${esc(initials(p.name))}</span>${p.heading != null && p.speed > 1 ? `<i style="transform:rotate(${p.heading}deg)"></i>` : ''}</div>`,
+      html: `<div class="rider ${stale ? 'stale' : ''} ${me ? 'me' : ''} ${p.avatar ? 'photo' : ''}" style="--c:${p.color}">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : `<span>${esc(initials(p.name))}</span>`}${p.heading != null && p.speed > 1 ? `<i style="transform:rotate(${p.heading}deg)"></i>` : ''}</div>`,
       iconSize: [34, 34], iconAnchor: [17, 17],
     });
   }

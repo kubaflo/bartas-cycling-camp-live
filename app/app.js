@@ -102,7 +102,7 @@ const routesOf = (n) => S.data.routes.filter((r) => r.day === n).sort((a, b) => 
 const coverOf = (n) => dayInfo(n).cover || COVERS[(n - 1) % COVERS.length];
 const allDays = () => [...new Set([...S.data.days.map((d) => d.day), ...S.data.routes.map((r) => r.day)])].sort((a, b) => a - b);
 const recentChange = (r) => r.version > 1 && Date.now() - r.updatedAt < 48 * 3600e3;
-const avatar = (p, size = 34) => `<span class="av" style="background:${p.color};width:${size}px;height:${size}px;font-size:${Math.round(size * .37)}px">${esc(initials(p.name))}</span>`;
+const avatar = (p, size = 34) => `<span class="av" style="background:${p.avatar ? '#E5E5EA;box-shadow:0 0 0 .5px rgba(0,0,0,.12)' : p.color};width:${size}px;height:${size}px;font-size:${Math.round(size * .37)}px">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc(initials(p.name))}</span>`;
 
 function vcard(r) {
   return `<div class="vcard ${recentChange(r) ? 'changed' : ''}" onclick="location.hash='#route/${r.id}'">
@@ -196,7 +196,7 @@ async function renderRoute(arg) {
     <div class="rmap" id="rmap"></div>
     <div class="rstats"><div class="stat"><b class="num">${r.km}</b><small>km</small></div><div class="stat"><b class="num">${r.gain}</b><small>m ↑</small></div><div class="stat"><b class="num">${r.maxEle ?? '—'}</b><small>max m</small></div><div class="stat"><b class="num">${r.loop ? '↻' : '→'}</b><small>${r.loop ? 'pętla' : 'w jedną'}</small></div></div>
     <div class="rprof">${profileSvg(r.profile, { h: 120, marks: r.wpts, km: r.km })}</div>
-    <div class="btnrow"><button class="btn" id="gpxBtn">${icon('download')}GPX do licznika</button>${r.stravaRoute ? `<a class="btn" href="${esc(r.stravaRoute)}" target="_blank" rel="noopener">Strava</a>` : ''}</div>
+    <div class="btnrow"><button class="btn" id="gpxBtn">${icon('download')}GPX do licznika</button>${r.stravaRoute ? `<a class="btn strava-btn alt" href="${esc(r.stravaRoute)}" target="_blank" rel="noopener">${STRAVA_LOGO}Trasa w Strava</a>` : ''}</div>
     ${r.wpts.length ? `<div class="sec-h">Na trasie</div><div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row tap" data-ll="${w.lat},${w.lon}"><span class="wpi" style="background:${c}">${ic}</span><div class="grow">${esc(w.name)}${l !== w.name || w.desc ? `<div class="sub">${[l !== w.name ? l : '', w.desc ? esc(w.desc) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub num">${w.km} km</span></div>`; }).join('')}</div>` : ''}
     <p class="sec-f" style="margin-top:0">Plik GPX zaimportujesz do Garmina, Wahoo, Komoota lub telefonu. Aplikacja nie łączy się z licznikiem — lokalizację wysyła telefon.</p>`;
   const map = L.map('rmap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([27.93, -15.6], 10);
@@ -443,11 +443,11 @@ function stravaCard(g) {
   const s = g.strava;
   const day = (d) => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
   const dur = (x) => (x >= 3600 ? `${Math.floor(x / 3600)} h ${String(Math.floor((x % 3600) / 60)).padStart(2, '0')} min` : `${Math.floor(x / 60)} min`);
-  const act = (a) => `<a class="sact" href="${esc(a.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(a.name)}</b><div class="sub">${day(a.date)} · ${(+a.km).toFixed(1)} km · ↑ ${a.gain} m · ${dur(a.movingTime)}</div></div><span class="chev"></span></a>`;
-  const list = s.activities.length ? `<div class="sub" style="margin:4px 2px 6px">Jazdy z dat obozu</div>${s.activities.slice(0, 6).map(act).join('')}`
+  const act = (a) => `<a class="sact" href="${esc(a.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(a.name)}${a.virtual ? '<span class="virt">wirtualna</span>' : ''}</b><div class="sub">${day(a.date)} · ${(+a.km).toFixed(1)} km · ↑ ${a.gain} m · ${dur(a.movingTime)}</div></div><span class="chev"></span></a>`;
+  const list = s.activities.length ? `<div class="sub" style="margin:4px 2px 6px">Jazdy z dat obozu${s.activities.some((a) => a.virtual) ? ' · wirtualne (trenażer) nie liczą się do rankingu' : ''}</div>${s.activities.slice(0, 6).map(act).join('')}`
     : s.recent.length ? `<div class="sub" style="margin:4px 2px 6px">Na obozie jeszcze bez jazd. Ostatnie jazdy:</div>${s.recent.map(act).join('')}` : '';
   return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div class="grow"><b>${esc(s.name)}</b><div class="sub">Strava połączona${s.syncedAt ? ' · ' + ago(s.syncedAt) : ''}</div></div><a class="link" href="${esc(s.profile)}" target="_blank" rel="noopener">Profil</a></div>
-    <div class="stv"><div><b class="num">${(+s.km).toFixed(1)}</b><small>km z obozu</small></div><div><b class="num">${s.activities.length}</b><small>jazd z obozu</small></div></div>
+    <div class="stv"><div><b class="num">${s.km ? (+s.km).toFixed(1) : 0}</b><small>km z obozu</small></div><div><b class="num">${s.activities.filter((a) => !a.virtual).length}</b><small>jazd z obozu</small></div></div>
     ${list}
     <div class="btnrow" style="margin-top:10px"><button class="btn" id="stSync">${icon('loop')}Odśwież</button><button class="btn" id="stOff">Odłącz</button></div>
     <p class="powered">Dane z Strava</p></div>`;

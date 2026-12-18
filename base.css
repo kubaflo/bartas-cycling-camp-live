@@ -123,3 +123,6 @@ body:has(> #login[hidden]):has(> #shell[hidden])::after, body:has(> #join[hidden
 .main:empty::after { margin: 30vh auto 0; }
 /* fields on grey sheets were grey on grey */
 .sheet .input, .sheet .field input, .sheet .field textarea, .sheet .field select, .sheet textarea, .sheet input.input { background: #fff; }
+/* rider marker with a Strava photo: the coloured ring stays, the photo fills it */
+.rider.photo { background: #E5E5EA; overflow: visible; }
+.rider.photo img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }

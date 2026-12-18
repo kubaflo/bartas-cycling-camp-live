@@ -53,7 +53,7 @@
   const campAdmin = (c) => ({ ...campPublic(c), accessCode: c.accessCode, rules: { ...RULES, ...(c.rules || {}) } });
   const routeSummary = (r) => ({ id: r.id, day: r.day, variant: r.variant, title: r.title, km: r.km, gain: r.gain, maxEle: r.maxEle, loop: !!r.loop, version: r.version || 1, group: r.group || '', updatedAt: r.updatedAt, stravaRoute: r.stravaRoute || null, profile: r.profile || [], wpts: r.wpts || [], bounds: r.bounds || null });
   const routeFull = (r) => ({ ...routeSummary(r), track: J(r.track, []) });
-  const pub = (m) => ({ id: m.id, name: m.name, color: m.color, group: m.group || '', role: m.role || 'rider', strava: m.stravaId ? `https://www.strava.com/athletes/${m.stravaId}` : null });
+  const pub = (m) => ({ id: m.id, name: m.name, color: m.color, group: m.group || '', role: m.role || 'rider', strava: m.stravaId ? `https://www.strava.com/athletes/${m.stravaId}` : null, avatar: m.stravaAvatar || null });
   const isFor = (n, m) => !n.target || n.target === 'all' || (n.target.startsWith('group:') && m.group === n.target.slice(6)) || (n.target.startsWith('p:') && n.target.slice(2).split(',').includes(m.id)) || (n.target === 'staff' && m.role === 'staff');
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
   const notifOut = (n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', route_id: n.routeId || null, target: n.target || 'all', sender: n.sender, urgent: n.urgent ? 1 : 0, created_at: n.createdAt });

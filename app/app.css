@@ -220,3 +220,17 @@ body { background: #000; }
 .devsheet .strava-btn { margin-top: 14px; }
 .devsheet .steps { margin: 10px 0 18px; padding-left: 22px; line-height: 1.5; }
 .devsheet .steps li { margin-bottom: 8px; }
+/* Strava as a secondary action: white with Strava orange (their "View on Strava" style), so it never competes with the main button */
+.btn.strava-btn.alt { background: #fff; color: #FC4C02; box-shadow: inset 0 0 0 1.5px rgba(252,76,2,.35); }
+.btn.strava-btn.alt svg { fill: #FC4C02; }
+
+/* Strava profile photos in avatars and map markers */
+.av { overflow: hidden; }
+.av img, .avbtn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avbtn { overflow: hidden; }
+.rider img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.strava .h .link { margin-left: auto; }
+.sact .virt { display: inline-block; font-size: 11px; font-weight: 600; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+
+.avbtn { padding: 0; }
+.avbtn img { border-radius: 50%; }
