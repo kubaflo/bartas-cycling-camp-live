@@ -124,7 +124,7 @@ async function openCamp(id, tab) {
       <div class="codecard"><div class="lbl">Kod dla uczestników</div><div class="code" id="code">${esc(c.accessCode)}</div>
         <button class="btn sm" id="copyInv">Kopiuj zaproszenie</button> <button class="btn sm" id="newCode" title="Stary kod przestanie działać">Nowy kod</button></div>
     </div></header>
-    <div class="tabs"><div class="seg" role="tablist">${[['routes', 'Trasy'], ['people', 'Uczestnicy'], ['live', 'Na żywo'], ['notif', 'Powiadomienia'], ['settings', 'Ustawienia']].map(([k, l]) => `<button role="tab" class="${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
+    <div class="tabs"><div class="seg" role="tablist">${[['routes', 'Dni i trasy'], ['people', 'Uczestnicy'], ['live', 'Na żywo'], ['notif', 'Powiadomienia'], ['settings', 'Ustawienia']].map(([k, l]) => `<button role="tab" class="${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
     <section class="page" id="page"></section>`;
   $$('.tabs .seg button').forEach((b) => (b.onclick = () => (location.hash = `camp/${id}/${b.dataset.t}`)));
   $('#copyInv').onclick = () => {
@@ -143,12 +143,14 @@ async function reloadCamp() { S.d = await api(`/api/admin/camps/${S.campId}`); }
 // ---------- routes tab ----------
 function renderRoutes() {
   const { camp, days, routes } = S.d;
-  const dayNums = [...new Set([...days.map((d) => d.day), ...routes.map((r) => r.day)])].sort((a, b) => a - b);
+  // every day of the camp is listed from its dates, with or without a route
+  const len = Math.max(1, Math.round((Date.parse(camp.endDate) - Date.parse(camp.startDate)) / 864e5) + 1);
+  const dayNums = [...new Set([...Array.from({ length: len }, (_, i) => i + 1), ...days.map((d) => d.day), ...routes.map((r) => r.day)])].sort((a, b) => a - b);
   $('#page').innerHTML = `
-    <h2>Trasy</h2><p class="lead">Wrzuć pliki GPX (np. z Komoota lub Stravy). Nazwa „D.2 v.1 - Tytuł” sama ustawi dzień i wariant. Nowa wersja istniejącej trasy pokaże zmiany i wyśle powiadomienie.</p>
+    <h2>Dni i trasy</h2><p class="lead">Dni obozu są tu od razu, według dat. „Edytuj” dodaje tytuł, opis i zdjęcie, a „Dodaj trasę” przy dniu wgrywa GPX. Możesz też wrzucić wszystkie pliki naraz — nazwa „D.2 v.1 - Tytuł” sama ustawi dzień i wariant.</p>
     <div class="drop" id="drop"><b>Przeciągnij tutaj pliki GPX</b>możesz wrzucić wszystkie naraz<br><button class="btn pri sm" id="pick">Wybierz pliki…</button><input type="file" id="file" accept=".gpx,application/gpx+xml" multiple hidden><div class="uplog" id="uplog"></div></div>
     ${dayNums.map((n) => dayCard(n, days.find((d) => d.day === n), routes.filter((r) => r.day === n), camp)).join('') || '<p class="empty">Nie ma jeszcze tras. Dodaj pierwsze pliki GPX.</p>'}
-    <button class="btn" id="addDay">＋ Dodaj dzień bez trasy (np. odpoczynek)</button>`;
+    <button class="btn" id="addDay">＋ Dodaj kolejny dzień</button><input type="file" id="dayfile" accept=".gpx,application/gpx+xml" multiple hidden>`;
   const drop = $('#drop'), file = $('#file');
   $('#pick').onclick = () => file.click();
   file.onchange = () => uploadFiles([...file.files]).finally(() => (file.value = ''));
@@ -158,6 +160,11 @@ function renderRoutes() {
   $$('[data-route]').forEach((b) => (b.onclick = () => routeSheet(b.dataset.route)));
   $$('[data-dl]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); CC.download(`/api/routes/${b.dataset.dl}/gpx`).then(CC.saveBlob).catch((err) => toast(err.message, 'err')); }));
   $$('[data-editday]').forEach((b) => (b.onclick = () => daySheet(+b.dataset.editday)));
+  // GPX for one specific day: the day comes from the button, not from the file name
+  const dayfile = $('#dayfile'); let forDay = 0;
+  $$('[data-addgpx]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); forDay = +b.dataset.addgpx; dayfile.click(); }));
+  dayfile.onchange = () => uploadFiles([...dayfile.files], forDay).finally(() => (dayfile.value = ''));
+  $$('.daycard .dt').forEach((t) => (t.onclick = () => daySheet(+t.closest('.daycard').querySelector('[data-editday]').dataset.editday)));
   $('#addDay').onclick = () => daySheet((dayNums.at(-1) || 0) + 1);
   $$('[data-dpedit]').forEach((b) => (b.onclick = () => dayPhotosSheet(+b.dataset.dpedit)));
   // a click anywhere on the thumbnails opens the same manager
@@ -242,12 +249,13 @@ function dayCard(n, d = {}, rs, camp) {
           <div class="s num">${r.km} km · ↑ ${r.gain} m · max ${r.maxEle ?? '—'} m · ${r.wpts.length} pkt</div></div>
         <div class="mini">${profileSvg(r.profile, { h: 34, w: 150 })}</div>
         <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">${icon('download')}GPX</button></div>
-      </div>`).join('') || `<div class="empty" style="padding:24px">${d.rest ? 'Dzień wolny' : 'Brak trasy — wrzuć plik GPX z „D.' + n + '” w nazwie'}</div>`}
+      </div>`).join('') || `<div class="empty" style="padding:18px 14px">${d.rest ? 'Dzień wolny — bez trasy' : 'Ten dzień nie ma jeszcze trasy. Możesz go zostawić bez trasy albo dodać GPX.'}</div>`}
+      <div class="dayadd"><button class="btn sm" data-addgpx="${n}">${icon('map')}Dodaj trasę (GPX)</button>${!d.title && !d.note ? `<button class="btn sm" data-editday="${n}">${icon('chat')}Dodaj tytuł i opis</button>` : ''}</div>
       <div class="dphotos" data-dp="${n}"><div class="dph"><b>${icon('image')}Zdjęcia dnia</b><span class="sub">ładuję…</span><button class="btn sm" data-dpedit="${n}">Zarządzaj zdjęciami</button></div><div class="dstrip"></div></div>
     </div></article>`;
 }
 
-async function uploadFiles(files) {
+async function uploadFiles(files, forceDay = 0) {
   const log = $('#uplog');
   if (!files.length) return;
   log.innerHTML = '';
@@ -255,7 +263,10 @@ async function uploadFiles(files) {
   for (const f of files) {
     try {
       const gpx = await readFile(f);
-      const pv = await api(`/api/admin/camps/${S.campId}/gpx/preview`, { body: { gpx, filename: f.name } });
+      // added at a day: that day, next free variant (W1, W2…), whatever the file is called
+      const next = forceDay ? Math.max(0, ...S.d.routes.filter((r) => r.day === forceDay).map((r) => r.variant)) + 1 : 0;
+      const pv = await api(`/api/admin/camps/${S.campId}/gpx/preview`, { body: { gpx, filename: f.name, ...(forceDay ? { day: forceDay, variant: next } : {}) } });
+      if (forceDay) S.d.routes.push({ day: forceDay, variant: next });
       if (!pv.day) {
         const day = +prompt(`Nie rozpoznano dnia w nazwie „${f.name}”. Podaj numer dnia:`, '1');
         if (!day) { line(`${icon('skip')} ${esc(f.name)} — pominięto`); continue; }

@@ -279,3 +279,8 @@ body { background: #fff; }
 .albumgrid.multi button.on i { background: var(--acc); color: #fff; }
 .albumgrid.multi button.had { opacity: .35; cursor: default; }
 .dstrip { cursor: pointer; }
+
+/* add a route / description right at the day */
+.dayadd { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; }
+.dayadd svg.i { width: 15px; height: 15px; }
+.daycard .dt { cursor: pointer; }
