@@ -243,3 +243,13 @@ body { background: #fff; }
 .albumgrid button { aspect-ratio: 3 / 2; border: 0; border-radius: 10px; background: #E5E5EA; padding: 0; cursor: pointer; overflow: hidden; transition: transform .12s, box-shadow .12s; }
 .albumgrid img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .albumgrid button:hover { transform: scale(1.03); box-shadow: 0 0 0 3px var(--acc); }
+
+/* text over real photos (bright sky, light roads): darker scrim where the text sits + shadowed text */
+.hero::before { background: linear-gradient(180deg, rgba(0,0,0,.08) 0%, rgba(0,0,0,.28) 40%, rgba(0,0,0,.78) 100%); }
+.hero h1, .hero .meta { text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 20px rgba(0,0,0,.35); }
+.hero .meta { opacity: 1; }
+.hero .pill { background: rgba(0,0,0,.42); text-shadow: none; }
+.daycover::before { background: linear-gradient(180deg, rgba(0,0,0,0) 25%, rgba(0,0,0,.35) 55%, rgba(0,0,0,.85) 100%); }
+.daycover .dn, .daycover .dt { text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.35); }
+.daycover .dn { opacity: 1; }
+.daycover .edit { background: rgba(0,0,0,.55); }
