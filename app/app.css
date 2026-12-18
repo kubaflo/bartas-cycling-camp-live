@@ -198,3 +198,25 @@ body { background: #000; }
 .row .ri.red { background: var(--red); }
 .row .ri svg.i { stroke-width: 2.2; }
 .wpi { font-size: 16px; }
+
+/* Strava card (group) */
+.strava .sub { color: var(--muted); font-size: 13px; }
+.strava .link { color: #FC4C02; font-weight: 600; font-size: 14px; }
+.btn.strava-btn svg { margin-right: 6px; vertical-align: -3px; }
+.strava .stv { display: flex; gap: 10px; margin: 10px 0 12px; }
+.strava .stv > div { flex: 1; background: var(--bg); border-radius: 12px; padding: 10px 12px; }
+.strava .stv b { display: block; font-size: 22px; }
+.strava .stv small { color: var(--muted); font-size: 12px; }
+.sact { display: flex; align-items: center; gap: 10px; padding: 10px 2px; border-top: .5px solid var(--sep, rgba(60,60,67,.18)); cursor: pointer; }
+.sact b { font-size: 15px; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sact .grow { min-width: 0; }
+.strava .powered { margin: 12px 0 0; font-size: 11px; color: var(--muted); text-align: right; letter-spacing: .02em; }
+.rank .stb { display: inline-grid; place-items: center; margin-left: 6px; vertical-align: 1px; }
+
+/* send to bike computer */
+.devsheet h2 { margin: 4px 0 2px; }
+.devsheet .lead { color: var(--muted); margin: 0 0 14px; }
+.devsheet .dev { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 17px; flex: none; }
+.devsheet .strava-btn { margin-top: 14px; }
+.devsheet .steps { margin: 10px 0 18px; padding-left: 22px; line-height: 1.5; }
+.devsheet .steps li { margin-bottom: 8px; }

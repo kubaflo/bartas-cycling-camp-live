@@ -283,6 +283,11 @@
     const day = b.day == null ? r.day : +b.day, variant = b.variant == null ? r.variant : +b.variant;
     if ((day !== r.day || variant !== r.variant) && (await all(F.query(col('camps', cid, 'routes'), F.where('day', '==', day)))).some((x) => x.variant === variant && x.id !== r.id)) throw err(400, `Dzień ${day} ma już wariant ${variant}`);
     const upd = { title: String(b.title ?? r.title), day, variant, group: String(b.group ?? r.group ?? '') };
+    if (b.stravaRoute != null) {
+      const v = String(b.stravaRoute).trim();
+      if (v && !/^https:\/\/(www\.)?strava\.(com|app\.link)\/(routes\/\d+|[A-Za-z0-9]+)/.test(v)) throw err(400, 'Wklej link do trasy ze Strava, np. https://www.strava.com/routes/123…');
+      upd.stravaRoute = v || null;
+    }
     await F.updateDoc(d('camps', cid, 'routes', p.id), upd);
     return routeSummary({ ...r, ...upd });
   });
@@ -300,7 +305,9 @@
   }
 
   // participants (organizer)
-  const kmTotal = (m) => Math.round((m.km || 0) * 10) / 10;
+  // a day counts the longer of: km from the app's GPS, km from Strava rides (so nothing is counted twice)
+  const kmDays = (m) => { const a = m.kmByDay || {}, b = m.stravaKmByDay || {}; const o = {}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach((d) => { o[d] = Math.max(a[d] || 0, b[d] || 0); }); return o; };
+  const kmTotal = (m) => { const v = Object.values(kmDays(m)); return Math.round((v.length ? Math.max(v.reduce((x, y) => x + y, 0), 0) : (m.km || 0)) * 10) / 10; };
   on('GET', '/api/admin/camps/:id/participants', async ({ p }) => {
     await adminMe(); const c = await loadCamp(p.id);
     const [ms, ps, subs] = await Promise.all([all(col('camps', c.id, 'members')), all(col('camps', c.id, 'positions')), Promise.resolve([])]);
@@ -469,16 +476,29 @@
     const m = await needMe(); const c = await loadCamp(myCamp());
     const today = localDate(c.tz);
     const ms = await all(col('camps', c.id, 'members'));
-    const people = [...ms.map((x) => ({ ...pub(x), me: x.id === m.id, km: kmTotal(x), days: Object.values(x.kmByDay || {}).filter((v) => v > 0.2).length, todayKm: Math.round(((x.kmByDay || {})[today] || 0) * 10) / 10 })),
+    const people = [...ms.map((x) => ({ ...pub(x), me: x.id === m.id, km: kmTotal(x), days: Object.values(kmDays(x)).filter((v) => v > 0.2).length, todayKm: Math.round((kmDays(x)[today] || 0) * 10) / 10, fromStrava: !!x.stravaId })),
       ...(await demoRiders(c)).map((x) => ({ id: x.id, name: x.name, color: x.color, group: x.group, role: x.role, strava: null, me: false, km: Math.round(x.kmCamp * 10) / 10, days: campDay(c).day, todayKm: Math.round(x.kmToday * 10) / 10 }))].sort((a, b2) => b2.km - a.km);
     let strava = null;
     if (m.stravaId) {
       const acts = await all(col('camps', c.id, 'members', m.id, 'strava')).catch(() => []);
-      strava = { name: m.stravaName, profile: `https://www.strava.com/athletes/${m.stravaId}`, activities: acts.sort((a, b2) => (b2.date || '').localeCompare(a.date || '')).map((a) => ({ ...a, url: `https://www.strava.com/activities/${a.id}` })) };
+      const link = (a) => ({ ...a, url: `https://www.strava.com/activities/${a.id}` });
+      strava = { name: m.stravaName, avatar: m.stravaAvatar || null, profile: `https://www.strava.com/athletes/${m.stravaId}`, km: m.stravaKm || 0, syncedAt: m.stravaSyncedAt || null,
+        activities: acts.sort((a, b2) => (b2.start || b2.date || '').localeCompare(a.start || a.date || '')).map(link), recent: (m.stravaRecent || []).map(link) };
     }
     return { people, totalKm: Math.round(people.reduce((a, x) => a + x.km, 0)), strava };
   });
-  on('POST', '/api/strava/sync', async () => { throw err(501, 'Synchronizacja Stravy działa przez Cloud Functions — wkrótce'); });
+  // Strava goes through the "strava" Cloud Function (the client secret never reaches the phone)
+  const STRAVA_FN = 'https://europe-central2-kubaflo-apps.cloudfunctions.net/strava';
+  async function stravaFn(path, body) {
+    await needMe();
+    const r = await realFetch(STRAVA_FN + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ camp: myCamp(), ...body }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(r.status, j.error || 'Strava nie odpowiada');
+    return j;
+  }
+  on('POST', '/api/strava/start', async ({ b }) => stravaFn('/start', { ret: b.ret === 'app' ? 'app' : 'web' }));
+  on('POST', '/api/strava/sync', async () => stravaFn('/sync'));
+  on('DELETE', '/api/strava', async () => stravaFn('/disconnect'));
 
   // ---------- feedback ----------
   on('POST', '/api/feedback', async ({ b }) => {

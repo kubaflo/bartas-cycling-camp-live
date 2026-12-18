@@ -420,31 +420,37 @@ async function enablePush() {
 // ---------- group & Strava ----------
 async function renderGroup() {
   const el = $('#s-group');
-  el.innerHTML = `<h1 class="lt">Grupa<small>Kilometry z aplikacji na tym obozie</small></h1><div class="empty">Ładowanie…</div>`;
+  el.innerHTML = `<h1 class="lt">Grupa<small>Kilometry z aplikacji i ze Stravy</small></h1><div class="empty">Ładowanie…</div>`;
   let g;
   try { g = await call('/api/group'); } catch (e) { el.querySelector('.empty').textContent = e.message; return; }
   if (S.screen !== 'group') return;
   const me = g.people.find((p) => p.me);
   const myPos = g.people.findIndex((p) => p.me) + 1;
-  el.innerHTML = `<h1 class="lt">Grupa<small>${g.people.length} osób · kilometry z aplikacji</small></h1>
+  el.innerHTML = `<h1 class="lt">Grupa<small>${g.people.length} ${g.people.length === 1 ? 'osoba' : 'osób'} · kilometry z aplikacji i ze Stravy</small></h1>
     <div class="bigstat"><div><b class="num">${Math.round(g.totalKm)}</b><small>km razem</small></div><div><b class="num">${me?.km ? (+me.km).toFixed(1) : 0}</b><small>Twoje km</small></div><div><b class="num">${me?.km ? myPos + '.' : '—'}</b><small>miejsce</small></div></div>
     <div class="sec-h">Ranking</div>
     <div class="list rank">${g.people.map((p, i) => `<div class="row ${p.me ? 'me' : ''}"><span class="pos">${p.km ? i + 1 : '–'}</span>${avatar(p)}<div class="grow"><b>${esc(p.name)}${p.me ? ' (Ty)' : ''}</b><div class="sub">${p.days ? `${p.days} ${p.days === 1 ? 'dzień' : 'dni'} jazdy` : 'jeszcze bez jazdy'}${p.group ? ' · ' + esc(p.group) : ''}${p.strava ? ` · <a href="${esc(p.strava)}" target="_blank" rel="noopener" style="color:#FC4C02">Strava</a>` : ''}</div></div><div class="km">${p.km ? (+p.km).toFixed(1) : 0} km${p.todayKm ? `<small>+${(+p.todayKm).toFixed(1)} dziś</small>` : ''}</div></div>`).join('')}</div>
-    ${stravaCard(g)}`;
-  $('#stConnect')?.addEventListener('click', () => { location.href = `/api/strava/connect?token=${encodeURIComponent(S.token)}`; });
-  $('#stSync')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await call('/api/strava/sync', { body: {} }); toast(`Zaimportowano ${r.imported} jazd ze Stravy`); renderGroup(); } catch (err) { toast(err.message, 'err'); e.target.disabled = false; } });
-  $('#stOff')?.addEventListener('click', async () => { if (!confirm('Odłączyć konto Strava?')) return; await call('/api/strava', { method: 'DELETE' }); await refresh(); renderGroup(); });
+    <p class="sec-f" style="margin-top:0">Liczymy kilometry z GPS telefonu podczas jazdy (przycisk Start) i z jazd na Stravie — z każdego dnia ta większa liczba.</p>
+    <div class="sec-h">Strava</div>${stravaCard(g)}`;
+  $('#stConnect')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await call('/api/strava/start', { body: { ret: 'web' } }); location.href = r.url; } catch (err) { toast(err.message, 'err'); e.target.disabled = false; } });
+  $('#stSync')?.addEventListener('click', async (e) => { e.target.disabled = true; try { const r = await call('/api/strava/sync', { body: {} }); toast(`Pobrano ${r.imported} ${r.imported === 1 ? 'jazdę' : 'jazd'} z obozu · ${(+r.km).toFixed(1)} km`); renderGroup(); } catch (err) { toast(err.message, 'err'); e.target.disabled = false; } });
+  $('#stOff')?.addEventListener('click', async () => { if (!confirm('Odłączyć Stravę? Zaimportowane jazdy znikną z rankingu.')) return; await call('/api/strava', { method: 'DELETE' }); await refresh(); renderGroup(); });
 }
 const STRAVA_LOGO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M15.4 17.9 13.3 13.7h-3.1l5.2 10.3 5.2-10.3h-3.1zM10.2 0 3.3 13.7h4.1L10.2 8l2.8 5.7h4.1z"/></svg>';
 function stravaCard(g) {
   if (!S.data.strava) return `<p class="sec-f" style="margin-top:0">Połączenie ze Stravą włączy organizator.</p>`;
-  if (!g.strava) return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div><b>Połącz ze Stravą</b><div class="sub" style="color:var(--muted);font-size:13px">Twoje jazdy z obozu w jednym miejscu, a inni zobaczą link do Twojego profilu.</div></div></div><button class="btn strava-btn block" id="stConnect">Połącz ze Stravą</button></div>`;
+  if (!g.strava) return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div class="grow"><b>Połącz ze Stravą</b><div class="sub">Jazdy z dat obozu wliczą się do rankingu, a grupa zobaczy link do Twojego profilu.</div></div></div><button class="btn strava-btn block" id="stConnect">${STRAVA_LOGO}Połącz ze Stravą</button></div>`;
   const s = g.strava;
-  const tot = s.activities.reduce((a, x) => ({ km: a.km + x.km, elev: a.elev + x.elev }), { km: 0, elev: 0 });
-  return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div class="grow"><b>${esc(s.name)}</b><a href="${esc(s.profile)}" target="_blank" rel="noopener" style="font-size:13px;color:#FC4C02">Profil w Stravie</a></div><button class="btn sm" id="stSync">Odśwież</button></div>
-    <div class="sub" style="color:var(--muted);font-size:13px;margin-bottom:6px">Twoje jazdy z obozu: ${Math.round(tot.km)} km · ${Math.round(tot.elev)} m. Widzisz je tylko Ty.</div>
-    ${s.activities.map((a) => `<div class="act"><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a><span class="num">${a.km} km · ${a.elev} m</span></div>`).join('') || '<div class="act">Brak jazd z dni obozu.</div>'}
-    <button class="link" id="stOff" style="margin-top:10px;color:var(--red)">Odłącz Stravę</button></div>`;
+  const day = (d) => new Date(d + 'T12:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+  const dur = (x) => (x >= 3600 ? `${Math.floor(x / 3600)} h ${String(Math.floor((x % 3600) / 60)).padStart(2, '0')} min` : `${Math.floor(x / 60)} min`);
+  const act = (a) => `<a class="sact" href="${esc(a.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(a.name)}</b><div class="sub">${day(a.date)} · ${(+a.km).toFixed(1)} km · ↑ ${a.gain} m · ${dur(a.movingTime)}</div></div><span class="chev"></span></a>`;
+  const list = s.activities.length ? `<div class="sub" style="margin:4px 2px 6px">Jazdy z dat obozu</div>${s.activities.slice(0, 6).map(act).join('')}`
+    : s.recent.length ? `<div class="sub" style="margin:4px 2px 6px">Na obozie jeszcze bez jazd. Ostatnie jazdy:</div>${s.recent.map(act).join('')}` : '';
+  return `<div class="strava"><div class="h"><span class="logo">${STRAVA_LOGO}</span><div class="grow"><b>${esc(s.name)}</b><div class="sub">Strava połączona${s.syncedAt ? ' · ' + ago(s.syncedAt) : ''}</div></div><a class="link" href="${esc(s.profile)}" target="_blank" rel="noopener">Profil</a></div>
+    <div class="stv"><div><b class="num">${(+s.km).toFixed(1)}</b><small>km z obozu</small></div><div><b class="num">${s.activities.length}</b><small>jazd z obozu</small></div></div>
+    ${list}
+    <div class="btnrow" style="margin-top:10px"><button class="btn" id="stSync">${icon('loop')}Odśwież</button><button class="btn" id="stOff">Odłącz</button></div>
+    <p class="powered">Dane z Strava</p></div>`;
 }
 
 // ---------- more / settings ----------

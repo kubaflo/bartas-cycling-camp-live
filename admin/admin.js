@@ -263,6 +263,8 @@ async function routeSheet(id) {
     <div style="height:90px;margin-bottom:14px">${profileSvg(r.profile, { h: 90, marks: r.wpts, km: r.km })}</div>
     <div class="grid2"><label class="field"><span>Nazwa</span><input id="rt" value="${esc(r.title)}"></label><label class="field"><span>Dla grupy (opcjonalnie)</span><input id="rg" value="${esc(r.group)}" placeholder="np. Szybka"></label>
     <label class="field"><span>Dzień</span><input id="rd" type="number" min="1" value="${r.day}"></label><label class="field"><span>Wariant</span><input id="rv" type="number" min="1" value="${r.variant}"></label></div>
+    <label class="field"><span>Trasa w Strava (opcjonalnie)</span><input id="rs" type="url" inputmode="url" value="${esc(r.stravaRoute || '')}" placeholder="https://www.strava.com/routes/…"></label>
+    <p class="sec-f" style="margin:-6px 4px 14px">Uczestnicy otworzą ją w Strava jednym przyciskiem i zapiszą na licznik.</p>
     <div class="sec-h" style="margin-left:4px">Punkty na trasie</div>
     <div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row"><span class="wp" style="--c:${c}">${ic}</span><div class="grow">${esc(w.name)}${l !== w.name ? `<div class="sub">${l}</div>` : ''}</div><span class="num sub">${w.km} km</span></div>`; }).join('') || '<div class="row sub">Brak punktów w pliku GPX</div>'}</div>
     <div class="sec-h" style="margin-left:4px">Historia wersji</div>
@@ -276,7 +278,7 @@ async function routeSheet(id) {
   layers.push(L.circleMarker(r.track[0], { radius: 7, color: '#fff', weight: 3, fillColor: '#34C759', fillOpacity: 1 }).bindTooltip('Start'));
   trackMap($('#rmap', s.el), layers);
   $('#rsave', s.el).onclick = async () => {
-    try { await api(`/api/admin/routes/${id}`, { method: 'PATCH', body: { title: $('#rt', s.el).value, group: $('#rg', s.el).value, day: +$('#rd', s.el).value, variant: +$('#rv', s.el).value } }); s.close(); await reloadCamp(); renderRoutes(); toast('Zapisano'); }
+    try { await api(`/api/admin/routes/${id}`, { method: 'PATCH', body: { title: $('#rt', s.el).value, group: $('#rg', s.el).value, day: +$('#rd', s.el).value, variant: +$('#rv', s.el).value, stravaRoute: $('#rs', s.el).value.trim() } }); s.close(); await reloadCamp(); renderRoutes(); toast('Zapisano'); }
     catch (e) { toast(e.message, 'err'); }
   };
   $('#rdel', s.el).onclick = async () => { if (!confirm(`Usunąć trasę „${r.title}”? Uczestnicy przestaną ją widzieć.`)) return; await api(`/api/admin/routes/${id}`, { method: 'DELETE' }); s.close(); await reloadCamp(); renderRoutes(); toast('Usunięto trasę'); };
