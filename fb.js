@@ -296,7 +296,11 @@
     const cid = await campOfRoute(p.id);
     const r = data(await F.getDoc(d('camps', cid, 'routes', p.id))); if (!r) throw err(404, 'Nie ma takiej trasy');
     const f = data(await F.getDoc(d('camps', cid, 'routes', p.id, 'files', 'v' + (r.version || 1))).catch(() => null) || { exists: () => false });
-    const text = f?.data || gpxOf(routeFull(r));
+    // the course name the bike computer shows: "Bartas · D1 W2 · Title" (Garmin/Wahoo list courses by the GPX <name>)
+    const label = `Bartas · D${r.day} W${r.variant} · ${r.title}`.replace(/[<&>]/g, ' ');
+    let text = f?.data || gpxOf(routeFull(r));
+    text = /<trk>\s*<name>[^<]*<\/name>/.test(text) ? text.replace(/(<trk>\s*<name>)[^<]*(<\/name>)/, `$1${label}$2`) : text.replace(/<trk>/, `<trk><name>${label}</name>`);
+    text = text.replace(/(<metadata>\s*<name>)[^<]*(<\/name>)/, `$1${label}$2`);
     return { __file: text, name: `Dzien-${r.day}-wariant-${r.variant}-${r.title}`.normalize('NFKD').replace(/[^\w.-]+/g, '-') + '.gpx' };
   });
   function gpxOf(r) {
