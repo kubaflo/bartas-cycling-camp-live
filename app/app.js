@@ -168,7 +168,43 @@ function renderDay(arg) {
   const n = +arg, d = dayInfo(n), rs = routesOf(n), { camp } = S.data;
   $('#s-day').innerHTML = `<div class="navbar">${back('#plan')}<span></span></div>
     <div class="hero" style="background-image:url('${esc(coverOf(n))}');margin-top:8px"><div class="k">Dzień ${n} · ${fmtDay(camp.startDate, n)}</div><h2>${esc(d.title || 'Dzień ' + n)}</h2>${d.note ? `<p>${esc(d.note)}</p>` : ''}</div>
-    <div class="vcards">${rs.map(vcard).join('') || '<div class="empty">Brak trasy na ten dzień.</div>'}</div>`;
+    <div class="vcards">${rs.map(vcard).join('') || '<div class="empty">Brak trasy na ten dzień.</div>'}</div>
+    <div id="dayphotos"></div>`;
+  if (camp.photoAlbum) dayPhotos(n);
+}
+
+// ---------- photos of the day (links to the camp's Google Photos album; nothing stored by the app) ----------
+async function dayPhotos(n) {
+  const el = $('#dayphotos'); if (!el) return;
+  el.innerHTML = `<div class="sec-h">Zdjęcia z dnia</div><div class="empty">Ładuję zdjęcia…</div>`;
+  let a;
+  try { a = S.photos ||= await call('/api/photos'); } catch (e) { el.innerHTML = `<div class="sec-h">Zdjęcia z dnia</div><div class="empty">${esc(e.message)}</div>`; return; }
+  const ps = a.days[n] || [];
+  if (!ps.length) { el.innerHTML = `<div class="sec-h">Zdjęcia z dnia</div><div class="empty">Zdjęcia z tego dnia pojawią się, gdy organizator doda je do albumu.</div>`; return; }
+  el.innerHTML = `<div class="sec-h">Zdjęcia z dnia · ${ps.length}</div><div class="pgrid">${ps.map((p, i) => `<button data-i="${i}" aria-label="Zdjęcie ${i + 1}"><img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(p.u)}=w400-h400-c" alt=""></button>`).join('')}</div>
+    <p class="sec-f" style="margin-top:6px">Zdjęcia z albumu organizatora: <a href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a></p>`;
+  $$('.pgrid button', el).forEach((b) => (b.onclick = () => photoViewer(ps, +b.dataset.i)));
+}
+function photoViewer(ps, i) {
+  const v = document.createElement('div'); v.className = 'pviewer';
+  document.body.appendChild(v);
+  const show = () => {
+    const p = ps[i];
+    v.innerHTML = `<div class="pv-top"><button class="pv-x" aria-label="Zamknij">${icon('x')}</button><span>${i + 1} / ${ps.length}</span>
+      <a class="pv-dl" href="${esc(p.u)}=d" download aria-label="Pobierz">${icon('download')}Pobierz</a></div>
+      <img referrerpolicy="no-referrer" src="${esc(p.u)}=w2048" alt="">
+      ${i > 0 ? `<button class="pv-nav prev" aria-label="Poprzednie">‹</button>` : ''}${i < ps.length - 1 ? `<button class="pv-nav next" aria-label="Następne">›</button>` : ''}`;
+    $('.pv-x', v).onclick = close;
+    $('.prev', v)?.addEventListener('click', () => { i--; show(); });
+    $('.next', v)?.addEventListener('click', () => { i++; show(); });
+  };
+  const key = (e) => { if (e.key === 'Escape') close(); if (e.key === 'ArrowLeft' && i > 0) { i--; show(); } if (e.key === 'ArrowRight' && i < ps.length - 1) { i++; show(); } };
+  let x0 = null;
+  v.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  v.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (dx < -50 && i < ps.length - 1) { i++; show(); } if (dx > 50 && i > 0) { i--; show(); } });
+  function close() { removeEventListener('keydown', key); v.remove(); }
+  addEventListener('keydown', key);
+  show();
 }
 
 // ---------- route ----------

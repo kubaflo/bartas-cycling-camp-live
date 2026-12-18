@@ -220,6 +220,28 @@
     if (!r.ok) throw err(r.status, j.error || 'Google Photos nie odpowiada');
     return j;
   });
+  // participants: the camp's Google Photos album grouped by camp day. Only links travel — the photos stay in Google.
+  let photoCache = null;
+  on('GET', '/api/photos', async () => {
+    await needMe(); const c = await loadCamp(myCamp());
+    if (!c.photoAlbum) return { title: '', link: '', days: {} };
+    if (photoCache && photoCache.camp === c.id && Date.now() - photoCache.at < 10 * 60000) return photoCache.data;
+    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: c.photoAlbum }) });
+    const a = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(r.status, a.error || 'Nie udało się wczytać zdjęć');
+    const len = dayDiff(c.startDate, c.endDate) + 1;
+    const dateOf = (t) => localDate(c.tz, t);
+    const inCamp = a.photos.filter((p) => { const d = dateOf(p.t); return d >= c.startDate && d <= c.endDate; });
+    const days = {};
+    if (inCamp.length) inCamp.forEach((p) => { const n = dayDiff(c.startDate, dateOf(p.t)) + 1; (days[n] ||= []).push(p); });
+    else { // album from another edition (the demo camp): its shooting days map onto camp days in order
+      const dates = [...new Set(a.photos.map((p) => dateOf(p.t)))].sort().slice(0, len);
+      a.photos.forEach((p) => { const i = dates.indexOf(dateOf(p.t)); if (i >= 0) (days[i + 1] ||= []).push(p); });
+    }
+    const data = { title: a.title, link: a.link, days };
+    photoCache = { camp: c.id, at: Date.now(), data };
+    return data;
+  });
   on('POST', '/api/admin/upload', async ({ b }) => {
     await adminMe();
     if (!/^data:image\//.test(b.dataUrl || '')) throw err(400, 'Wybierz zdjęcie');
