@@ -253,3 +253,6 @@ body { background: #fff; }
 .daycover .dn, .daycover .dt { text-shadow: 0 1px 2px rgba(0,0,0,.6), 0 0 14px rgba(0,0,0,.35); }
 .daycover .dn { opacity: 1; }
 .daycover .edit { background: rgba(0,0,0,.55); }
+
+/* status pills on the photo header (zakończony, za N dni): solid light chip so they read on any photo */
+.hero .pill:not(.live) { background: rgba(255,255,255,.92); color: #1c1c1e; backdrop-filter: none; }
