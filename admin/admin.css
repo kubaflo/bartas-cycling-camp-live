@@ -235,3 +235,11 @@ body { background: #fff; }
 }
 /* keep the name visible while the table scrolls sideways */
 .ptbl th:first-child, .ptbl td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 var(--line); }
+
+/* photos from the camp's Google Photos album */
+.coverpick .fromalbum { width: auto; padding: 0 14px; gap: 6px; display: flex; align-items: center; background: rgba(0,122,255,.1); color: var(--blue, #007AFF); font-weight: 600; font-size: 13px; }
+.coverpick .fromalbum svg.i { width: 18px; height: 18px; }
+.albumgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 62vh; overflow-y: auto; margin: 4px 0 14px; padding: 2px; }
+.albumgrid button { aspect-ratio: 3 / 2; border: 0; border-radius: 10px; background: #E5E5EA; padding: 0; cursor: pointer; overflow: hidden; transition: transform .12s, box-shadow .12s; }
+.albumgrid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.albumgrid button:hover { transform: scale(1.03); box-shadow: 0 0 0 3px var(--acc); }

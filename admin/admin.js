@@ -297,13 +297,57 @@ async function routeSheet(id) {
   };
 }
 
-function coverPicker(current, el) {
+// pick a photo from the camp's shared Google Photos album; resolves to an image link (2048 px wide) or null
+function albumPicker(link) {
+  return new Promise((resolve) => {
+    let done = false;
+    const s = sheet(`<h2 id="alt">Album Google Photos</h2><p class="lead" id="alsub">Ładuję zdjęcia z albumu…</p><div class="albumgrid" id="alg"></div>
+      <div class="acts"><button class="btn" id="alref">Odśwież album</button><span style="flex:1"></span><button class="btn" id="alx">Zamknij</button></div>`, { wide: true });
+    const finish = (v) => { if (!done) { done = true; resolve(v); } s.close(); };
+    $('#alx', s.el).onclick = () => finish(null);
+    const load = async (fresh) => {
+      $('#alsub', s.el).textContent = 'Ładuję zdjęcia z albumu…'; $('#alg', s.el).innerHTML = '';
+      try {
+        const a = await api('/api/admin/album', { body: { url: link, fresh } });
+        $('#alt', s.el).textContent = a.title;
+        $('#alsub', s.el).innerHTML = `${a.photos.length} zdjęć · kliknij, żeby wybrać · <a href="${esc(a.link)}" target="_blank" rel="noopener">otwórz album</a>`;
+        // Google throttles bursts of image requests (HTTP 429): load only visible thumbnails, 6 at a time, retrying failures
+        $('#alg', s.el).innerHTML = a.photos.map((p) => `<button type="button" data-u="${esc(p.u)}" aria-label="Zdjęcie z albumu"><img referrerpolicy="no-referrer" decoding="async" data-src="${esc(p.u)}=w360-h240-c" alt=""></button>`).join('');
+        const queue = [], busy = { n: 0 };
+        const pump = () => {
+          while (busy.n < 6 && queue.length) {
+            const img = queue.shift(); busy.n++;
+            const tries = +(img.dataset.tries || 0);
+            img.onload = () => { busy.n--; pump(); };
+            img.onerror = () => { busy.n--; img.dataset.tries = tries + 1; if (tries < 4) setTimeout(() => { queue.push(img); pump(); }, 800 * (tries + 1)); pump(); };
+            img.src = img.dataset.src + (tries ? `#r${tries}` : '');
+          }
+        };
+        const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); pump(); } }), { root: $('#alg', s.el), rootMargin: '300px' });
+        $$('#alg img', s.el).forEach((im) => io.observe(im));
+        $$('#alg button', s.el).forEach((b) => (b.onclick = () => finish(b.dataset.u + '=w2048')));
+      } catch (e) { $('#alsub', s.el).textContent = e.message; }
+    };
+    $('#alref', s.el).onclick = () => load(true);
+    load(false);
+  });
+}
+
+// small preview of a Google Photos image (the saved link is the 2048 px one)
+const thumb = (u) => String(u).replace(/=w2048$/, '=w360-h240-c');
+
+function coverPicker(current, el, albumLink = () => S.d?.camp?.photoAlbum || '') {
   let val = current;
   const draw = () => {
-    el.innerHTML = PHOTOS.map((p) => `<button type="button" class="${p === val ? 'on' : ''}" style="background-image:url('${p}')" data-p="${p}" aria-label="Zdjęcie"></button>`).join('') +
-      (val && !PHOTOS.includes(val) ? `<button type="button" class="on" style="background-image:url('${esc(val)}')"></button>` : '') +
+    el.innerHTML = `<label class="fromalbum">${icon('image')}Z albumu…</label>` + PHOTOS.map((p) => `<button type="button" class="${p === val ? 'on' : ''}" style="background-image:url('${p}')" data-p="${p}" aria-label="Zdjęcie"></button>`).join('') +
+      (val && !PHOTOS.includes(val) ? `<button type="button" class="on" style="background-image:url('${esc(thumb(val))}')"></button>` : '') +
       `<label>Własne zdjęcie…<input type="file" accept="image/*" hidden></label>`;
     $$('button[data-p]', el).forEach((b) => (b.onclick = () => { val = b.dataset.p; draw(); }));
+    $('.fromalbum', el).onclick = async () => {
+      const link = albumLink();
+      if (!link) { toast('Najpierw wklej link do albumu Google Photos w ustawieniach obozu', 'err'); return; }
+      const u = await albumPicker(link); if (u) { val = u; draw(); }
+    };
     $('input', el).onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
       try { const { url } = await api('/api/admin/upload', { body: { dataUrl: await photoDataUrl(f) } }); val = url; draw(); }
@@ -497,13 +541,15 @@ function campForm(c = {}) {
     <label class="field"><span>Telefon alarmowy organizatora</span><input id="cph" type="tel" value="${esc(c.emergencyPhone || '')}"></label>
     <label class="field"><span>Godzina zbiórki</span><input id="cmt" type="time" value="${esc(c.meetingTime || '08:30')}"></label><label class="field"><span>Miejsce zbiórki</span><input id="cmp" value="${esc(c.meetingPoint || '')}"></label></div>
     <label class="field"><span>Opis</span><textarea id="cd">${esc(c.description || '')}</textarea></label>
+    <label class="field"><span>Album Google Photos z tego obozu</span><input id="cal" type="url" inputmode="url" value="${esc(c.photoAlbum || '')}" placeholder="Wklej link „Udostępnij” do albumu (photos.app.goo.gl/… albo photos.google.com/share/…)"></label>
+    <p class="sec-f" style="margin:-6px 4px 14px">Zdjęcia obozu i dni wybierzesz prosto z albumu — aplikacja zapisuje tylko link, nie kopiuje zdjęć.</p>
     <div class="sec-h" style="margin-left:4px">Zdjęcie obozu</div><div class="coverpick" id="ccp"></div>`;
 }
-const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
+const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, photoAlbum: $('#cal', el).value.trim(), meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
 
 function campSheet() {
   const s = sheet(`<h2>Nowy obóz</h2>${campForm()}<div class="acts"><button class="btn" id="nx">Anuluj</button><button class="btn pri" id="no">Utwórz obóz</button></div>`);
-  const getCover = coverPicker(PHOTOS[0], $('#ccp', s.el));
+  const getCover = coverPicker(PHOTOS[0], $('#ccp', s.el), () => $('#cal', s.el).value.trim());
   $('#nx', s.el).onclick = s.close;
   $('#no', s.el).onclick = async () => {
     try { const c = await api('/api/admin/camps', { body: readCampForm(s.el, getCover()) }); s.close(); await loadCamps(); location.hash = `camp/${c.id}/routes`; toast(`Utworzono. Kod dla uczestników: ${c.accessCode}`); }
@@ -523,7 +569,7 @@ function renderSettings() {
     <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div></div>`}
     <h2>Strava</h2>
     <div class="list"><div class="row"><div class="grow">Połączenie ze Stravą<div class="sub">${S.me.strava ? 'Uczestnicy mogą podłączyć konta i pokazać swoje jazdy w rankingu' : 'Uczestnicy będą mogli podłączyć konta Strava — włączymy to wkrótce'}</div></div>${S.me.strava ? '<span class="pill green">aktywne</span>' : '<span class="pill">wkrótce</span>'}</div></div></div></div>`;
-  const getCover = coverPicker(c.cover, $('#ccp'));
+  const getCover = coverPicker(c.cover, $('#ccp'), () => $('#cal').value.trim());
   $('#csave').onclick = async () => {
     try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { ...readCampForm($('#sf'), getCover()), archived: $('#carch').checked } }); await loadCamps(); openCamp(S.campId, 'settings'); toast('Zapisano'); }
     catch (e) { toast(e.message, 'err'); }

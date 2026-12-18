@@ -49,7 +49,7 @@
   const shiftDay = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const norm = (c) => (c && c.demo ? { ...c, startDate: shiftDay(-3), endDate: shiftDay(2) } : c);
   const campDay = (c) => { const n = dayDiff(c.startDate, localDate(c.tz)) + 1; const len = dayDiff(c.startDate, c.endDate) + 1; return { day: n, length: len, during: n >= 1 && n <= len }; };
-  const campPublic = (c) => ({ id: c.id, name: c.name, region: c.region, place: c.place || '', startDate: c.startDate, endDate: c.endDate, cover: c.cover, description: c.description || '', meetingPoint: c.meetingPoint || '', meetingTime: c.meetingTime || '08:30', emergencyPhone: c.emergencyPhone || '', tz: c.tz, archived: !!c.archived, demo: !!c.demo, today: campDay(c) });
+  const campPublic = (c) => ({ id: c.id, photoAlbum: c.photoAlbum || '', name: c.name, region: c.region, place: c.place || '', startDate: c.startDate, endDate: c.endDate, cover: c.cover, description: c.description || '', meetingPoint: c.meetingPoint || '', meetingTime: c.meetingTime || '08:30', emergencyPhone: c.emergencyPhone || '', tz: c.tz, archived: !!c.archived, demo: !!c.demo, today: campDay(c) });
   const campAdmin = (c) => ({ ...campPublic(c), accessCode: c.accessCode, rules: { ...RULES, ...(c.rules || {}) } });
   const routeSummary = (r) => ({ id: r.id, day: r.day, variant: r.variant, title: r.title, km: r.km, gain: r.gain, maxEle: r.maxEle, loop: !!r.loop, version: r.version || 1, group: r.group || '', updatedAt: r.updatedAt, stravaRoute: r.stravaRoute || null, profile: r.profile || [], wpts: r.wpts || [], bounds: r.bounds || null });
   const routeFull = (r) => ({ ...routeSummary(r), track: J(r.track, []) });
@@ -169,7 +169,7 @@
     return { regions: REGIONS, camps: out.sort((a, b) => a.startDate.localeCompare(b.startDate)) };
   });
   function campFields(b, c = {}) {
-    const f = { name: String(b.name ?? c.name ?? '').trim(), region: b.region ?? c.region ?? REGIONS[0], place: b.place ?? c.place ?? '', startDate: b.startDate ?? c.startDate, endDate: b.endDate ?? c.endDate, cover: b.cover ?? c.cover ?? '../img/roque.webp', description: b.description ?? c.description ?? '', meetingPoint: b.meetingPoint ?? c.meetingPoint ?? '', meetingTime: b.meetingTime ?? c.meetingTime ?? '08:30', emergencyPhone: b.emergencyPhone ?? c.emergencyPhone ?? '', tz: b.tz ?? c.tz ?? 'Europe/Warsaw', archived: b.archived == null ? !!c.archived : !!b.archived };
+    const f = { name: String(b.name ?? c.name ?? '').trim(), region: b.region ?? c.region ?? REGIONS[0], place: b.place ?? c.place ?? '', startDate: b.startDate ?? c.startDate, endDate: b.endDate ?? c.endDate, cover: b.cover ?? c.cover ?? '../img/roque.webp', description: b.description ?? c.description ?? '', meetingPoint: b.meetingPoint ?? c.meetingPoint ?? '', meetingTime: b.meetingTime ?? c.meetingTime ?? '08:30', emergencyPhone: b.emergencyPhone ?? c.emergencyPhone ?? '', photoAlbum: String(b.photoAlbum ?? c.photoAlbum ?? '').trim(), tz: b.tz ?? c.tz ?? 'Europe/Warsaw', archived: b.archived == null ? !!c.archived : !!b.archived };
     if (!f.name) throw err(400, 'Podaj nazwę obozu');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDate || '') || !/^\d{4}-\d{2}-\d{2}$/.test(f.endDate || '')) throw err(400, 'Podaj daty obozu');
     if (f.endDate < f.startDate) throw err(400, 'Koniec obozu jest przed początkiem');
@@ -211,6 +211,14 @@
     await adminMe(); const day = +p.day;
     await F.setDoc(d('camps', p.id, 'days', String(day)), { day, title: String(b.title || ''), cover: b.cover || null, note: String(b.note || ''), rest: !!b.rest });
     return daysOf(p.id);
+  });
+  // photos from the organizer's shared Google Photos album: the app keeps only links (see functions/photos.js)
+  on('POST', '/api/admin/album', async ({ b }) => {
+    await adminMe();
+    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: b.url, fresh: !!b.fresh }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(r.status, j.error || 'Google Photos nie odpowiada');
+    return j;
   });
   on('POST', '/api/admin/upload', async ({ b }) => {
     await adminMe();
@@ -584,7 +592,8 @@
     close() { this.readyState = 2; this.offs.forEach((o) => o()); clearInterval(this.demoT); }
     watch(q, fn) {
       let first = true;
-      this.offs.push(F.onSnapshot(q, (snap) => { if (first) { first = false; return; } snap.docChanges().forEach((ch) => fn(ch.type, { id: ch.doc.id, ...ch.doc.data() })); }, () => {}));
+      // a query reports its changed documents; a single document (the camp) just reports that it changed
+      this.offs.push(F.onSnapshot(q, (snap) => { if (first) { first = false; return; } if (!snap.docChanges) { fn('modified', { id: snap.id, ...(snap.data() || {}) }); return; } snap.docChanges().forEach((ch) => fn(ch.type, { id: ch.doc.id, ...ch.doc.data() })); }, () => {}));
     }
     async start() {
       const cid = this.campId; if (!cid || this.readyState === 2) return;
