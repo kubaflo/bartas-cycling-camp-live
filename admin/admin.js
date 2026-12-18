@@ -159,6 +159,74 @@ function renderRoutes() {
   $$('[data-dl]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); CC.download(`/api/routes/${b.dataset.dl}/gpx`).then(CC.saveBlob).catch((err) => toast(err.message, 'err')); }));
   $$('[data-editday]').forEach((b) => (b.onclick = () => daySheet(+b.dataset.editday)));
   $('#addDay').onclick = () => daySheet((dayNums.at(-1) || 0) + 1);
+  $$('[data-dpedit]').forEach((b) => (b.onclick = () => dayPhotosSheet(+b.dataset.dpedit)));
+  // a click anywhere on the thumbnails opens the same manager
+  $$('.dphotos .dstrip').forEach((st) => (st.onclick = () => dayPhotosSheet(+st.closest('.dphotos').dataset.dp)));
+  loadDayPhotos();
+}
+
+// ---------- photos of each day: links to the camp's Google Photos album (nothing uploaded) ----------
+async function loadDayPhotos(fresh) {
+  const camp = S.d.camp;
+  if (!camp.photoAlbum) {
+    $$('.dphotos').forEach((el) => { $('.sub', el).innerHTML = 'Dodaj link do albumu Google Photos w <a href="#camp/' + camp.id + '/settings">ustawieniach obozu</a>'; $('[data-dpedit]', el).hidden = true; });
+    return;
+  }
+  try { S.dp = await api(`/api/admin/camps/${camp.id}/dayphotos`, { body: { fresh } }); }
+  catch (e) { $$('.dphotos .sub').forEach((x) => (x.textContent = e.message)); return; }
+  $$('.dphotos').forEach((el) => {
+    const v = S.dp.days[el.dataset.dp] || { photos: [], picked: false };
+    $('.sub', el).textContent = v.photos.length ? `${v.photos.length} ${v.picked ? '· wybrane przez Ciebie' : '· z albumu wg daty zdjęcia'}` : 'brak zdjęć';
+    $('.dstrip', el).innerHTML = v.photos.slice(0, 12).map((p) => `<img referrerpolicy="no-referrer" data-src="${esc(p.u)}=w200-h200-c" alt="">`).join('') + (v.photos.length > 12 ? `<span class="more">+${v.photos.length - 12}</span>` : '');
+    lazyThumbs(el, document);
+  });
+}
+
+async function dayPhotosSheet(n) {
+  const camp = S.d.camp;
+  const v = S.dp?.days[n] || { photos: [], picked: false };
+  let list = v.photos.slice();
+  const s = sheet(`<h2>Zdjęcia · Dzień ${n} · ${fmtDay(camp.startDate, n)}</h2>
+    <p class="lead">Uczestnicy zobaczą te zdjęcia przy tym dniu i mogą je pobrać. Zdjęcia zostają w albumie Google Photos — aplikacja zapisuje tylko linki.</p>
+    <div class="toolbar" style="margin-bottom:12px"><button class="btn pri" id="dpadd">${icon('image')}Dodaj z albumu…</button><button class="btn" id="dpauto">Wg daty zdjęcia</button><button class="btn" id="dpclear">Usuń wszystkie</button><span class="grow"></span><span class="sub" id="dpcount"></span></div>
+    <div class="albumgrid sel" id="dpg"></div>
+    <div class="acts"><button class="btn" id="dpx">Anuluj</button><button class="btn pri" id="dpsave">Zapisz</button></div>`, { wide: true });
+  const draw = () => {
+    $('#dpcount', s.el).textContent = `${list.length} zdjęć`;
+    $('#dpg', s.el).innerHTML = list.map((p, i) => `<div class="dpcell"><img referrerpolicy="no-referrer" data-src="${esc(p.u)}=w360-h240-c" alt=""><button class="rm" data-rm="${i}" aria-label="Usuń">${icon('x')}</button></div>`).join('') || '<div class="empty" style="grid-column:1/-1">Brak zdjęć — dodaj je z albumu.</div>';
+    $$('[data-rm]', s.el).forEach((b) => (b.onclick = () => { list.splice(+b.dataset.rm, 1); draw(); }));
+    lazyThumbs($('#dpg', s.el));
+  };
+  $('#dpadd', s.el).onclick = async () => { const add = await albumMultiPicker(camp.photoAlbum, list.map((p) => p.u)); if (add) { list = list.concat(add).sort((a, b) => a.t - b.t); draw(); } };
+  $('#dpclear', s.el).onclick = () => { list = []; draw(); };
+  let auto = false;
+  $('#dpauto', s.el).onclick = () => { auto = true; s.close(); saveDayPhotos(n, null); };
+  $('#dpx', s.el).onclick = s.close;
+  $('#dpsave', s.el).onclick = () => { s.close(); saveDayPhotos(n, list); };
+  draw();
+}
+async function saveDayPhotos(n, photos) {
+  try { await api(`/api/admin/camps/${S.campId}/days/${n}/photos`, { method: 'PUT', body: { photos } }); toast(photos ? `Zapisano zdjęcia dnia ${n}` : `Dzień ${n}: zdjęcia z albumu wg daty`); await loadDayPhotos(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+// choose many photos from the album; resolves to the chosen photo objects or null
+function albumMultiPicker(link, already) {
+  return new Promise((resolve) => {
+    let done = false; const chosen = new Set();
+    const s = sheet(`<h2 id="amt">Album Google Photos</h2><p class="lead" id="amsub">Ładuję zdjęcia z albumu…</p><div class="albumgrid multi" id="amg"></div>
+      <div class="acts"><button class="btn" id="amx">Anuluj</button><span style="flex:1"></span><button class="btn pri" id="amok" disabled>Dodaj</button></div>`, { wide: true });
+    const finish = (v) => { if (!done) { done = true; resolve(v); } s.close(); };
+    $('#amx', s.el).onclick = () => finish(null);
+    api('/api/admin/album', { body: { url: link } }).then((a) => {
+      $('#amt', s.el).textContent = a.title;
+      const byDay = new Map(); a.photos.forEach((p) => { const k = new Date(p.t).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'long' }); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); });
+      $('#amsub', s.el).textContent = `${a.photos.length} zdjęć · zaznacz kilka i naciśnij Dodaj`;
+      $('#amg', s.el).innerHTML = [...byDay].map(([k, ps]) => `<div class="amday">${esc(k)} · ${ps.length}</div>` + ps.map((p) => { const has = already.includes(p.u); return `<button type="button" class="${has ? 'had' : ''}" data-i="${a.photos.indexOf(p)}" ${has ? 'disabled' : ''}><img referrerpolicy="no-referrer" data-src="${esc(p.u)}=w360-h240-c" alt=""><i>${icon('check')}</i></button>`; }).join('')).join('');
+      lazyThumbs($('#amg', s.el));
+      $$('#amg button[data-i]', s.el).forEach((b) => (b.onclick = () => { const i = +b.dataset.i; chosen.has(i) ? chosen.delete(i) : chosen.add(i); b.classList.toggle('on'); const ok = $('#amok', s.el); ok.disabled = !chosen.size; ok.textContent = chosen.size ? `Dodaj (${chosen.size})` : 'Dodaj'; }));
+      $('#amok', s.el).onclick = () => finish([...chosen].map((i) => a.photos[i]));
+    }).catch((e) => { $('#amsub', s.el).textContent = e.message; });
+  });
 }
 
 function dayCard(n, d = {}, rs, camp) {
@@ -175,6 +243,7 @@ function dayCard(n, d = {}, rs, camp) {
         <div class="mini">${profileSvg(r.profile, { h: 34, w: 150 })}</div>
         <div class="acts"><button class="btn" data-dl="${r.id}" title="Pobierz GPX">${icon('download')}GPX</button></div>
       </div>`).join('') || `<div class="empty" style="padding:24px">${d.rest ? 'Dzień wolny' : 'Brak trasy — wrzuć plik GPX z „D.' + n + '” w nazwie'}</div>`}
+      <div class="dphotos" data-dp="${n}"><div class="dph"><b>${icon('image')}Zdjęcia dnia</b><span class="sub">ładuję…</span><button class="btn sm" data-dpedit="${n}">Zarządzaj zdjęciami</button></div><div class="dstrip"></div></div>
     </div></article>`;
 }
 
@@ -297,6 +366,22 @@ async function routeSheet(id) {
   };
 }
 
+// Google throttles bursts of image requests (HTTP 429): load only visible thumbnails, 6 at a time, retrying failures
+const thumbQ = { queue: [], busy: 0 };
+function pumpThumbs() {
+  while (thumbQ.busy < 6 && thumbQ.queue.length) {
+    const img = thumbQ.queue.shift(); if (!img.isConnected) continue; thumbQ.busy++;
+    const tries = +(img.dataset.tries || 0);
+    img.onload = () => { thumbQ.busy--; pumpThumbs(); };
+    img.onerror = () => { thumbQ.busy--; img.dataset.tries = tries + 1; if (tries < 4) setTimeout(() => { thumbQ.queue.push(img); pumpThumbs(); }, 800 * (tries + 1)); pumpThumbs(); };
+    img.src = img.dataset.src + (tries ? `#r${tries}` : '');
+  }
+}
+function lazyThumbs(root, scrollRoot = root) {
+  const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); thumbQ.queue.push(e.target); pumpThumbs(); } }), { root: scrollRoot === document ? null : scrollRoot, rootMargin: '300px' });
+  $$('img[data-src]', root).forEach((im) => io.observe(im));
+}
+
 // pick a photo from the camp's shared Google Photos album; resolves to an image link (2048 px wide) or null
 function albumPicker(link) {
   return new Promise((resolve) => {
@@ -311,20 +396,8 @@ function albumPicker(link) {
         const a = await api('/api/admin/album', { body: { url: link, fresh } });
         $('#alt', s.el).textContent = a.title;
         $('#alsub', s.el).innerHTML = `${a.photos.length} zdjęć · kliknij, żeby wybrać · <a href="${esc(a.link)}" target="_blank" rel="noopener">otwórz album</a>`;
-        // Google throttles bursts of image requests (HTTP 429): load only visible thumbnails, 6 at a time, retrying failures
         $('#alg', s.el).innerHTML = a.photos.map((p) => `<button type="button" data-u="${esc(p.u)}" aria-label="Zdjęcie z albumu"><img referrerpolicy="no-referrer" decoding="async" data-src="${esc(p.u)}=w360-h240-c" alt=""></button>`).join('');
-        const queue = [], busy = { n: 0 };
-        const pump = () => {
-          while (busy.n < 6 && queue.length) {
-            const img = queue.shift(); busy.n++;
-            const tries = +(img.dataset.tries || 0);
-            img.onload = () => { busy.n--; pump(); };
-            img.onerror = () => { busy.n--; img.dataset.tries = tries + 1; if (tries < 4) setTimeout(() => { queue.push(img); pump(); }, 800 * (tries + 1)); pump(); };
-            img.src = img.dataset.src + (tries ? `#r${tries}` : '');
-          }
-        };
-        const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); pump(); } }), { root: $('#alg', s.el), rootMargin: '300px' });
-        $$('#alg img', s.el).forEach((im) => io.observe(im));
+        lazyThumbs($('#alg', s.el));
         $$('#alg button', s.el).forEach((b) => (b.onclick = () => finish(b.dataset.u + '=w2048')));
       } catch (e) { $('#alsub', s.el).textContent = e.message; }
     };

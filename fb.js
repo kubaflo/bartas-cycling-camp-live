@@ -186,7 +186,7 @@
     return campAdmin({ id: ref.id, ...c });
   });
   async function loadCamp(id) { const c = norm(data(await F.getDoc(d('camps', id)))); if (!c) throw err(404, 'Nie ma takiego obozu'); return c; }
-  async function daysOf(id) { return (await all(col('camps', id, 'days'))).sort((a, b) => a.day - b.day).map((x) => ({ day: x.day, title: x.title || '', cover: x.cover || null, note: x.note || '', rest: !!x.rest })); }
+  async function daysOf(id) { return (await all(col('camps', id, 'days'))).sort((a, b) => a.day - b.day).map((x) => ({ day: x.day, title: x.title || '', cover: x.cover || null, note: x.note || '', rest: !!x.rest, photos: Array.isArray(x.photos) ? x.photos : null })); }
   async function routesOf(id, full) { const rs = (await all(col('camps', id, 'routes'))).sort((a, b) => a.day - b.day || a.variant - b.variant); rs.forEach((r) => routeCamp.set(r.id, id)); return rs.map(full ? routeFull : routeSummary); }
   on('GET', '/api/admin/camps/:id', async ({ p }) => { await adminMe(); const c = await loadCamp(p.id); return { camp: campAdmin(c), days: await daysOf(c.id), routes: await routesOf(c.id) }; });
   on('PATCH', '/api/admin/camps/:id', async ({ p, b }) => {
@@ -209,7 +209,7 @@
   on('PUT', '/api/admin/camps/:id/rules', async ({ p, b }) => { await adminMe(); const c = await loadCamp(p.id); const rules = { ...RULES, ...(c.rules || {}), ...b }; await F.updateDoc(d('camps', c.id), { rules }); return rules; });
   on('PUT', '/api/admin/camps/:id/days/:day', async ({ p, b }) => {
     await adminMe(); const day = +p.day;
-    await F.setDoc(d('camps', p.id, 'days', String(day)), { day, title: String(b.title || ''), cover: b.cover || null, note: String(b.note || ''), rest: !!b.rest });
+    await F.setDoc(d('camps', p.id, 'days', String(day)), { day, title: String(b.title || ''), cover: b.cover || null, note: String(b.note || ''), rest: !!b.rest }, { merge: true });
     return daysOf(p.id);
   });
   // photos from the organizer's shared Google Photos album: the app keeps only links (see functions/photos.js)
@@ -220,27 +220,49 @@
     if (!r.ok) throw err(r.status, j.error || 'Google Photos nie odpowiada');
     return j;
   });
-  // participants: the camp's Google Photos album grouped by camp day. Only links travel — the photos stay in Google.
+  // photos of each camp day: links to the camp's Google Photos album, nothing stored but the links.
+  // A day shows the photos the organizer picked (days/{n}.photos) or, until then, the album's photos taken that day.
+  const slimPhoto = (p) => ({ id: String(p.id || ''), u: String(p.u), w: +p.w || 0, h: +p.h || 0, t: +p.t || 0 });
+  async function albumOf(c, fresh) {
+    if (!c.photoAlbum) return null;
+    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: c.photoAlbum, fresh: !!fresh }) });
+    const a = await r.json().catch(() => ({}));
+    if (!r.ok) throw err(r.status, a.error || 'Nie udało się wczytać zdjęć z albumu');
+    return a;
+  }
+  function photosByDay(c, a, days) {
+    const len = dayDiff(c.startDate, c.endDate) + 1, out = {}, auto = {};
+    if (a) {
+      const dateOf = (t) => localDate(c.tz, t);
+      const inCamp = a.photos.filter((p) => { const x = dateOf(p.t); return x >= c.startDate && x <= c.endDate; });
+      if (inCamp.length) inCamp.forEach((p) => { const n = dayDiff(c.startDate, dateOf(p.t)) + 1; (auto[n] ||= []).push(p); });
+      else { const dates = [...new Set(a.photos.map((p) => dateOf(p.t)))].sort().slice(0, len); a.photos.forEach((p) => { const i = dates.indexOf(dateOf(p.t)); if (i >= 0) (auto[i + 1] ||= []).push(p); }); }
+    }
+    for (let n = 1; n <= len; n++) { const dd = days.find((x) => x.day === n); const pick = dd?.photos; out[n] = { photos: Array.isArray(pick) ? pick : (auto[n] || []), picked: Array.isArray(pick) }; }
+    return out;
+  }
   let photoCache = null;
   on('GET', '/api/photos', async () => {
     await needMe(); const c = await loadCamp(myCamp());
-    if (!c.photoAlbum) return { title: '', link: '', days: {} };
-    if (photoCache && photoCache.camp === c.id && Date.now() - photoCache.at < 10 * 60000) return photoCache.data;
-    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: c.photoAlbum }) });
-    const a = await r.json().catch(() => ({}));
-    if (!r.ok) throw err(r.status, a.error || 'Nie udało się wczytać zdjęć');
-    const len = dayDiff(c.startDate, c.endDate) + 1;
-    const dateOf = (t) => localDate(c.tz, t);
-    const inCamp = a.photos.filter((p) => { const d = dateOf(p.t); return d >= c.startDate && d <= c.endDate; });
-    const days = {};
-    if (inCamp.length) inCamp.forEach((p) => { const n = dayDiff(c.startDate, dateOf(p.t)) + 1; (days[n] ||= []).push(p); });
-    else { // album from another edition (the demo camp): its shooting days map onto camp days in order
-      const dates = [...new Set(a.photos.map((p) => dateOf(p.t)))].sort().slice(0, len);
-      a.photos.forEach((p) => { const i = dates.indexOf(dateOf(p.t)); if (i >= 0) (days[i + 1] ||= []).push(p); });
-    }
-    const data = { title: a.title, link: a.link, days };
+    if (photoCache && photoCache.camp === c.id && Date.now() - photoCache.at < 5 * 60000) return photoCache.data;
+    const [a, days] = await Promise.all([albumOf(c).catch(() => null), daysOf(c.id)]);
+    const by = photosByDay(c, a, days); const out = {};
+    Object.entries(by).forEach(([n, v]) => { if (v.photos.length) out[n] = v.photos; });
+    const data = { title: a?.title || 'Album obozu', link: a?.link || c.photoAlbum || '', days: out };
     photoCache = { camp: c.id, at: Date.now(), data };
     return data;
+  });
+  // panel: what each day shows now, plus the whole album to pick from
+  on('POST', '/api/admin/camps/:id/dayphotos', async ({ p, b }) => {
+    await adminMe(); const c = await loadCamp(p.id);
+    const [a, days] = await Promise.all([albumOf(c, b.fresh), daysOf(c.id)]);
+    return { album: a ? { title: a.title, link: a.link, count: a.photos.length } : null, days: photosByDay(c, a, days) };
+  });
+  on('PUT', '/api/admin/camps/:id/days/:day/photos', async ({ p, b }) => {
+    await adminMe(); const day = +p.day;
+    const photos = b.photos == null ? null : (Array.isArray(b.photos) ? b.photos : []).slice(0, 300).map(slimPhoto).filter((x) => /^https:\/\/lh3\.googleusercontent\.com\//.test(x.u));
+    await F.setDoc(d('camps', p.id, 'days', String(day)), { day, photos }, { merge: true });
+    return { day, photos };
   });
   on('POST', '/api/admin/upload', async ({ b }) => {
     await adminMe();

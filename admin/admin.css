@@ -256,3 +256,26 @@ body { background: #fff; }
 
 /* status pills on the photo header (zakończony, za N dni): solid light chip so they read on any photo */
 .hero .pill:not(.live) { background: rgba(255,255,255,.92); color: #1c1c1e; backdrop-filter: none; }
+
+/* photos of each day */
+.dphotos { padding: 12px 14px 14px; border-top: .5px solid var(--sep, rgba(60,60,67,.18)); }
+.dph { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.dph b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.dph b svg.i { width: 17px; height: 17px; color: var(--acc); }
+.dph .sub { color: var(--muted); font-size: 13px; flex: 1; }
+.dph .sub a { color: var(--blue, #007AFF); }
+.dstrip { display: flex; gap: 6px; overflow: hidden; }
+.dstrip img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: #E5E5EA; flex: none; }
+.dstrip .more { width: 64px; height: 64px; border-radius: 8px; background: var(--fill); display: grid; place-items: center; font-weight: 700; color: var(--muted); flex: none; }
+.dpcell { position: relative; aspect-ratio: 3 / 2; border-radius: 10px; overflow: hidden; background: #E5E5EA; }
+.dpcell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.dpcell .rm { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.dpcell .rm svg.i { width: 15px; height: 15px; }
+.albumgrid .amday { grid-column: 1 / -1; font-weight: 700; font-size: 13px; text-transform: capitalize; color: var(--muted); margin: 8px 2px 0; }
+.albumgrid.multi button { position: relative; }
+.albumgrid.multi button i { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.25); display: grid; place-items: center; color: transparent; }
+.albumgrid.multi button i svg.i { width: 14px; height: 14px; }
+.albumgrid.multi button.on { box-shadow: 0 0 0 3px var(--acc); }
+.albumgrid.multi button.on i { background: var(--acc); color: #fff; }
+.albumgrid.multi button.had { opacity: .35; cursor: default; }
+.dstrip { cursor: pointer; }
