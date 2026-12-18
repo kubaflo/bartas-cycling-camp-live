@@ -234,3 +234,12 @@ body { background: #000; }
 
 .avbtn { padding: 0; }
 .avbtn img { border-radius: 50%; }
+/* hero cards on real photos (bright sky, light roads): darker scrim from the middle down, shadowed text, short description */
+.hero::before { background: linear-gradient(180deg, rgba(0,0,0,.05) 0%, rgba(0,0,0,.25) 30%, rgba(0,0,0,.72) 62%, rgba(0,0,0,.86) 100%); }
+.hero .k, .hero h2, .hero p { text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 18px rgba(0,0,0,.35); }
+.hero .k { opacity: 1; }
+.hero p { opacity: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hero .chips span, .hero .chip { background: rgba(0,0,0,.45); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* the Strava tile never shrinks when the text beside it wraps */
+.strava .logo { flex: none; width: 36px; height: 36px; aspect-ratio: 1; }
