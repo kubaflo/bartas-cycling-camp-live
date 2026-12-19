@@ -88,13 +88,32 @@ window.CC = (() => {
   }
 
   // shrink a photo before upload
-  async function photoDataUrl(file, max = 1600) {
-    const url = await readFile(file, 'url');
-    const img = new Image(); img.src = url; await img.decode();
-    const s = Math.min(1, max / Math.max(img.width, img.height));
-    const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/webp', 0.85);
+  // Any size of photo in, a small one out: it is saved inside the camp's record, so it must stay under ~600 KB.
+  // Safari cannot encode WebP (it silently returns a huge PNG), so JPEG is used there. Quality, then size, go down until it fits.
+  async function photoDataUrl(file, max = 1600, limit = 600000) {
+    let img;
+    try {
+      img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      const url = URL.createObjectURL(file);
+      try { img = new Image(); img.src = url; await img.decode(); }
+      catch { throw new Error(/hei[cf]/i.test(file.type + file.name) ? 'Ta przeglądarka nie otwiera zdjęć HEIC z iPhone’a. Zapisz je jako JPG albo wybierz w Safari.' : 'Nie udało się otworzyć tego pliku jako zdjęcia.'); }
+      finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    }
+    const w0 = img.width, h0 = img.height;
+    const c = document.createElement('canvas');
+    const webp = c.toDataURL('image/webp').startsWith('data:image/webp');
+    const type = webp ? 'image/webp' : 'image/jpeg';
+    for (const side of [max, 1400, 1200, 1000]) {
+      const s = Math.min(1, side / Math.max(w0, h0));
+      c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.85, 0.75, 0.65, 0.55]) {
+        const out = c.toDataURL(type, q);
+        if (out.length <= limit) return out;
+      }
+    }
+    throw new Error('Zdjęcie jest zbyt szczegółowe, żeby je zapisać. Wybierz inne albo zdjęcie z albumu.');
   }
 
   function urlB64ToUint8Array(b64) {

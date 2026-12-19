@@ -276,7 +276,7 @@
   on('POST', '/api/admin/upload', async ({ b }) => {
     await adminMe();
     if (!/^data:image\//.test(b.dataUrl || '')) throw err(400, 'Wybierz zdjęcie');
-    if (b.dataUrl.length > 700000) throw err(400, 'Zdjęcie jest za duże');
+    if (b.dataUrl.length > 700000) throw err(400, 'Zdjęcie jest za duże. Odśwież stronę i spróbuj jeszcze raz.');
     return { url: b.dataUrl };
   });
 
