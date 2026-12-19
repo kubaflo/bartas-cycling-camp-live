@@ -216,6 +216,31 @@ async function getRoute(id) {
   S.routes.set(id, r);
   return r;
 }
+// Apple/Google Maps: neither app loads a GPX, so "to the start" is exact and the whole route is ~8 points along the track (cycling mode)
+function mapsUrls(r) {
+  const t = (r.track || []).filter((p) => p[0] != null && p[1] != null);
+  if (!t.length) return null;
+  const ll = (p) => `${(+p[0]).toFixed(5)},${(+p[1]).toFixed(5)}`;
+  const start = ll(t[0]), end = ll(t[t.length - 1]);
+  const n = 8, via = [];
+  for (let i = 1; i <= n; i++) via.push(ll(t[Math.round((i * (t.length - 1)) / (n + 1))]));
+  return {
+    apple: `https://maps.apple.com/directions?destination=${start}&mode=cycling`,
+    googleStart: `https://www.google.com/maps/dir/?api=1&destination=${start}&travelmode=bicycling`,
+    googleRoute: `https://www.google.com/maps/dir/?api=1&origin=${start}&destination=${end}&waypoints=${encodeURIComponent(via.join('|'))}&travelmode=bicycling`,
+  };
+}
+function mapsLinks(r) {
+  const u = mapsUrls(r);
+  if (!u) return '';
+  const row = (href, title, sub, ic = 'pin') => `<a class="row tap" href="${href}" target="_blank" rel="noopener"><span class="wpi" style="background:#1C7CF2">${icon(ic)}</span><div class="grow">${title}<div class="sub">${sub}</div></div><span class="chev"></span></a>`;
+  return `<div class="sec-h">Nawigacja w telefonie</div><div class="list">
+    ${row(u.apple, 'Apple Mapy · dojazd na start', 'Prowadzi do początku trasy')}
+    ${row(u.googleStart, 'Google Maps · dojazd na start', 'Prowadzi do początku trasy')}
+    ${row(u.googleRoute, 'Google Maps · cała trasa', 'Przybliżona: Google wyznacza drogę przez 8 punktów trasy', 'map')}
+  </div>`;
+}
+
 async function renderRoute(arg) {
   const el = $('#s-route');
   const id = arg;
@@ -233,6 +258,7 @@ async function renderRoute(arg) {
     <div class="rstats"><div class="stat"><b class="num">${r.km}</b><small>km</small></div><div class="stat"><b class="num">${r.gain}</b><small>m ↑</small></div><div class="stat"><b class="num">${r.maxEle ?? '—'}</b><small>max m</small></div><div class="stat"><b class="num">${r.loop ? '↻' : '→'}</b><small>${r.loop ? 'pętla' : 'w jedną'}</small></div></div>
     <div class="rprof">${profileSvg(r.profile, { h: 120, marks: r.wpts, km: r.km })}</div>
     <div class="btnrow"><button class="btn" id="gpxBtn">${icon('download')}GPX do licznika</button>${r.stravaRoute ? `<a class="btn strava-btn alt" href="${esc(r.stravaRoute)}" target="_blank" rel="noopener">${STRAVA_LOGO}Trasa w Strava</a>` : ''}</div>
+    ${mapsLinks(r)}
     ${r.wpts.length ? `<div class="sec-h">Na trasie</div><div class="list">${r.wpts.map((w) => { const [ic, c, l] = wpInfo(w); return `<div class="row tap" data-ll="${w.lat},${w.lon}"><span class="wpi" style="background:${c}">${ic}</span><div class="grow">${esc(w.name)}${l !== w.name || w.desc ? `<div class="sub">${[l !== w.name ? l : '', w.desc ? esc(w.desc) : ''].filter(Boolean).join(' · ')}</div>` : ''}</div><span class="sub num">${w.km} km</span></div>`; }).join('')}</div>` : ''}
     <p class="sec-f" style="margin-top:0">Plik GPX zaimportujesz do Garmina, Wahoo, Komoota lub telefonu. Aplikacja nie łączy się z licznikiem — lokalizację wysyła telefon.</p>`;
   const map = L.map('rmap', { zoomControl: false, attributionControl: false, zoomSnap: 0.25 }).setView([27.93, -15.6], 10);
