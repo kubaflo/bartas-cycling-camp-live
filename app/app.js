@@ -1,5 +1,5 @@
 /* Participant app */
-const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast } = CC;
+const { esc, $, $$, api, dateRange, stayRange, fmtDay, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast } = CC;
 const COVERS = ['roque', 'fataga', 'soria', 'temisas', 'nieves', 'guayadeque', 'ayagaures', 'artenara', 'tunte', 'group'].map((n) => `../img/${n}.webp`);
 const ls = localStorage;
 
@@ -53,7 +53,7 @@ $('#joinForm').onsubmit = async (ev) => {
     if (!joinCamp) {
       if (code.length < 8) { err.textContent = 'Kod ma 8 znaków'; return; }
       joinCamp = (await api('/api/join', { body: { code } })).camp;
-      $('#joinCamp').innerHTML = `<img src="${esc(joinCamp.cover)}" alt=""><div><b>${esc(joinCamp.name)}</b>${dateRange(joinCamp.startDate, joinCamp.endDate)}</div>`;
+      $('#joinCamp').innerHTML = `<img src="${esc(joinCamp.cover)}" alt=""><div><b>${esc(joinCamp.name)}</b>${stayRange(joinCamp)}</div>`;
       $('#step1').hidden = true; $('#step2').hidden = false; $('#joinLead').textContent = 'Jak masz na imię? Tak zobaczy Cię grupa na mapie.'; $('#nameIn').value = ls.ccName || ''; $('#nameIn').focus();
       return;
     }
@@ -153,7 +153,7 @@ function updateRideInfo() {
 function renderPlan() {
   const { camp } = S.data;
   const days = allDays();
-  $('#s-plan').innerHTML = `<h1 class="lt">Trasy<small>${esc(camp.name)} · ${dateRange(camp.startDate, camp.endDate)}</small></h1>
+  $('#s-plan').innerHTML = `<h1 class="lt">Trasy<small>${esc(camp.name)} · ${stayRange(camp)}</small></h1>
     ${days.map((n) => {
       const d = dayInfo(n), rs = routesOf(n);
       const kms = rs.map((r) => r.km);

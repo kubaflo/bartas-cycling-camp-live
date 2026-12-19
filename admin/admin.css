@@ -314,3 +314,7 @@ body { background: #fff; }
 .albumbar .ic .i { width: 20px; height: 20px; }
 .albumbar .grow { min-width: 0; }
 .albumbar .sub { color: var(--muted, #6b6b70); font-size: 13px; margin-top: 2px; line-height: 1.4; }
+.grid2 .span2 { grid-column: 1 / -1; }
+
+.hero .herophoto { margin-top: 12px; background: rgba(255,255,255,.92); color: #1c1c1e; border: 0; }
+.hero .herophoto .i { width: 16px; height: 16px; margin-right: 6px; }

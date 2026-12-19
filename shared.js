@@ -16,6 +16,8 @@ window.CC = (() => {
   }
 
   const MONTHS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
+  // what a camp lasts for people: arrival–departure when set, else the riding days
+  const stayRange = (c) => dateRange(c.arriveDate || c.startDate, c.departDate || c.endDate);
   const dateRange = (a, b) => {
     const [ya, ma, da] = a.split('-').map(Number), [yb, mb, db] = b.split('-').map(Number);
     if (ma === mb && ya === yb) return `${da}–${db} ${MONTHS[mb - 1]} ${yb}`;
@@ -120,5 +122,5 @@ window.CC = (() => {
   }
   function saveBlob({ blob, name }) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
-  return { download, saveBlob, esc, $, $$, api, dateRange, fmtDay, dayDate, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl, subscribePush, MONTHS };
+  return { download, saveBlob, esc, $, $$, api, stayRange, dateRange, fmtDay, dayDate, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl, subscribePush, MONTHS };
 })();

@@ -1,5 +1,5 @@
 /* Organizer panel */
-const { esc, $, $$, api, dateRange, fmtDay, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl } = CC;
+const { esc, $, $$, api, dateRange, stayRange, fmtDay, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl } = CC;
 const PHOTOS = ['roque', 'fataga', 'soria', 'temisas', 'nieves', 'guayadeque', 'ayagaures', 'artenara', 'tunte', 'group'].map((n) => `../img/${n}.webp`);
 const TZS = ['Atlantic/Canary', 'Europe/Madrid', 'Europe/Warsaw', 'Europe/Paris', 'Europe/Rome', 'Asia/Nicosia', 'Europe/Athens', 'Europe/Lisbon'];
 
@@ -78,7 +78,7 @@ function renderNav() {
     const cs = S.camps.filter((c) => c.region === rg && (S.showArch || !c.archived));
     if (!cs.length) return '';
     return `<div class="grp">${esc(rg)}</div>` + cs.map((c) => {
-      const [, m1, d1] = c.startDate.split('-'), [, m2, d2] = c.endDate.split('-');
+      const [, m1, d1] = (c.arriveDate || c.startDate).split('-'), [, m2, d2] = (c.departDate || c.endDate).split('-');
       return `<button class="camp ${c.id === S.campId ? 'on' : ''} ${c.archived ? 'arch' : ''}" data-id="${c.id}"><span class="cn">${c.today.during ? '<span class="dot live"></span>' : ''}<span class="nm">${esc(c.name)}</span></span><small>${+d1}.${m1} – ${+d2}.${m2}${c.today.during ? ' · trwa' : ''}</small></button>`;
     }).join('');
   }).join('');
@@ -105,7 +105,7 @@ function dashboard() {
   const t = new Date().toISOString().slice(0, 10);
   const up = S.camps.filter((c) => !c.archived && c.endDate >= t);
   $('#main').innerHTML = `<div class="dash"><h1>Cześć, ${esc(S.me.name)}</h1><p class="lead" style="color:var(--muted)">Wybierz obóz z listy albo utwórz nowy. Każdy obóz ma własny kod dostępu dla uczestników.</p>
-    <div class="cards">${up.map((c) => `<div class="ccard" data-id="${c.id}"><div class="ph" style="background-image:url('${esc(c.cover)}')"></div><div class="in"><b>${esc(c.name)}</b><small>${dateRange(c.startDate, c.endDate)} · ${c.participants} os. · ${c.routes} tras</small> ${c.today.during ? '<span class="pill green">trwa</span>' : ''}</div></div>`).join('') || '<p class="empty">Brak nadchodzących obozów.</p>'}</div></div>`;
+    <div class="cards">${up.map((c) => `<div class="ccard" data-id="${c.id}"><div class="ph" style="background-image:url('${esc(c.cover)}')"></div><div class="in"><b>${esc(c.name)}</b><small>${stayRange(c)} · ${c.participants} os. · ${c.routes} tras</small> ${c.today.during ? '<span class="pill green">trwa</span>' : ''}</div></div>`).join('') || '<p class="empty">Brak nadchodzących obozów.</p>'}</div></div>`;
   $$('.ccard').forEach((c) => (c.onclick = () => (location.hash = `camp/${c.dataset.id}/routes`)));
 }
 
@@ -118,15 +118,27 @@ async function openCamp(id, tab) {
   const c = S.d.camp;
   $('#main').innerHTML = `
     <header class="hero" style="background-image:url('${esc(c.cover)}')"><div class="hero-in">
-      <div><h1>${esc(c.name)}</h1><div class="meta"><span>${dateRange(c.startDate, c.endDate)}</span>${c.place ? `<span>· ${esc(c.place)}</span>` : ''}
+      <div><h1>${esc(c.name)}</h1><div class="meta"><span>${stayRange(c)}</span>${c.arriveDate || c.departDate ? `<span>· jazda ${dateRange(c.startDate, c.endDate)}</span>` : ''}${c.place ? `<span>· ${esc(c.place)}</span>` : ''}
         ${c.today.during ? `<span class="pill live"><i class="dotl on" style="background:#fff;box-shadow:none"></i>Dzień ${c.today.day} z ${c.today.length}</span>` : c.today.day < 1 ? `<span class="pill">za ${1 - c.today.day} dni</span>` : '<span class="pill">zakończony</span>'}
-        ${c.archived ? '<span class="pill">archiwum</span>' : ''}</div></div>
+        ${c.archived ? '<span class="pill">archiwum</span>' : ''}</div>
+        <button class="btn sm herophoto" id="heroPhoto">${icon('image')}Zmień zdjęcie obozu</button></div>
       <div class="codecard"><div class="lbl">Kod dla uczestników</div><div class="code" id="code">${esc(c.accessCode)}</div>
         <button class="btn sm" id="copyInv">Kopiuj zaproszenie</button> <button class="btn sm" id="newCode" title="Stary kod przestanie działać">Nowy kod</button></div>
     </div></header>
     <div class="tabs"><div class="seg" role="tablist">${[['routes', 'Dni i trasy'], ['people', 'Uczestnicy'], ['live', 'Na żywo'], ['notif', 'Powiadomienia'], ['settings', 'Ustawienia']].map(([k, l]) => `<button role="tab" class="${k === tab ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
     <section class="page" id="page"></section>`;
   $$('.tabs .seg button').forEach((b) => (b.onclick = () => (location.hash = `camp/${id}/${b.dataset.t}`)));
+  $('#heroPhoto').onclick = () => {
+    // the picture shown on the camp's card in the list, in the app and at the top here
+    const s = sheet(`<h2>Zdjęcie obozu</h2><p class="lead">Widać je na liście obozów, w aplikacji uczestników i tutaj na górze. Wybierz z albumu albo wgraj własne.</p><div class="coverpick" id="hcp"></div>
+      <div class="acts"><button class="btn" id="hx">Anuluj</button><button class="btn pri" id="hs">Zapisz</button></div>`);
+    const get = coverPicker(S.d.camp.cover, $('#hcp', s.el));
+    $('#hx', s.el).onclick = s.close;
+    $('#hs', s.el).onclick = async () => {
+      try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { cover: get() } }); s.close(); await loadCamps(); openCamp(S.campId, S.tab); toast('Zapisano zdjęcie obozu'); }
+      catch (e) { toast(e.message, 'err'); }
+    };
+  };
   $('#copyInv').onclick = () => {
     const link = `${new URL('../app/', location.href).href}#join/${c.accessCode}`;
     const text = `Cześć! Na obozie ${c.name} używamy aplikacji Bartas Cycling Camp Live — trasy na każdy dzień, mapa grupy na żywo i komunikaty.\n\nOtwórz: ${link}\nKod obozu: ${c.accessCode}\n\nNa iPhonie: Udostępnij → „Do ekranu początkowego”, żeby dostawać powiadomienia.`;
@@ -413,10 +425,12 @@ function lazyThumbs(root, scrollRoot = root) {
 }
 
 // pick a photo from the camp's shared Google Photos album; resolves to an image link (2048 px wide) or null
-function albumPicker(link) {
+function albumPicker(links) {
+  if (typeof links === 'string') links = [{ label: 'Album', link: links }];
+  let link = links[0].link;
   return new Promise((resolve) => {
     let done = false;
-    const s = sheet(`<h2 id="alt">Album Google Photos</h2><p class="lead" id="alsub">Ładuję zdjęcia z albumu…</p><div class="albumgrid" id="alg"></div>
+    const s = sheet(`<h2 id="alt">Album Google Photos</h2><p class="lead" id="alsub">Ładuję zdjęcia z albumu…</p>${links.length > 1 ? `<div class="seg" id="alsw">${links.map((l, i) => `<button type="button" class="${i ? '' : 'on'}" data-i="${i}">${esc(l.label)}</button>`).join('')}</div>` : ''}<div class="albumgrid" id="alg"></div>
       <div class="acts"><button class="btn" id="alref">Odśwież album</button><span style="flex:1"></span><button class="btn" id="alx">Zamknij</button></div>`, { wide: true });
     const finish = (v) => { if (!done) { done = true; resolve(v); } s.close(); };
     $('#alx', s.el).onclick = () => finish(null);
@@ -432,6 +446,7 @@ function albumPicker(link) {
       } catch (e) { $('#alsub', s.el).textContent = e.message; }
     };
     $('#alref', s.el).onclick = () => load(true);
+    $$('#alsw button', s.el).forEach((b) => (b.onclick = () => { $$('#alsw button', s.el).forEach((x) => x.classList.toggle('on', x === b)); link = links[+b.dataset.i].link; load(false); }));
     load(false);
   });
 }
@@ -439,7 +454,7 @@ function albumPicker(link) {
 // small preview of a Google Photos image (the saved link is the 2048 px one)
 const thumb = (u) => String(u).replace(/=w2048$/, '=w360-h240-c');
 
-function coverPicker(current, el, albumLink = () => S.d?.camp?.photoAlbum || '') {
+function coverPicker(current, el, albumLinks = () => albumsOf()) {
   let val = current;
   const draw = () => {
     // old stock photos are gone from the choice: covers come from the camp's album or an own upload
@@ -448,9 +463,9 @@ function coverPicker(current, el, albumLink = () => S.d?.camp?.photoAlbum || '')
       `<label>Własne zdjęcie…<input type="file" accept="image/*" hidden></label>`;
     $$('button[data-p]', el).forEach((b) => (b.onclick = () => { val = b.dataset.p; draw(); }));
     $('.fromalbum', el).onclick = async () => {
-      const link = albumLink();
-      if (!link) { toast('Najpierw wklej link do albumu Google Photos w ustawieniach obozu', 'err'); return; }
-      const u = await albumPicker(link); if (u) { val = u; draw(); }
+      const links = albumLinks();
+      if (!links.length) { toast('Najpierw wklej link do albumu Google Photos w ustawieniach obozu', 'err'); return; }
+      const u = await albumPicker(links); if (u) { val = u; draw(); }
     };
     $('input', el).onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -640,20 +655,35 @@ function campForm(c = {}) {
   return `<label class="field"><span>Nazwa</span><input id="cn" value="${esc(c.name || '')}" placeholder="np. Gran Canaria · marzec 2027"></label>
     <div class="grid2"><label class="field"><span>Grupa w menu</span><input id="cr" list="regs" value="${esc(c.region || S.regions[0])}"><datalist id="regs">${S.regions.map((r) => `<option value="${esc(r)}">`).join('')}</datalist></label>
     <label class="field"><span>Miejsce</span><input id="cpl" value="${esc(c.place || '')}"></label>
-    <label class="field"><span>Pierwszy dzień jazdy</span><input id="cs" type="date" value="${esc(c.startDate || '')}"></label><label class="field"><span>Ostatni dzień</span><input id="ce" type="date" value="${esc(c.endDate || '')}"></label>
+    <label class="field"><span>Przylot (początek obozu)</span><input id="ca" type="date" value="${esc(c.arriveDate || '')}"></label><label class="field"><span>Wylot (koniec obozu)</span><input id="cw" type="date" value="${esc(c.departDate || '')}"></label>
+    <label class="field"><span>Pierwszy dzień jazdy (Dzień 1)</span><input id="cs" type="date" value="${esc(c.startDate || '')}"></label><label class="field"><span>Ostatni dzień jazdy</span><input id="ce" type="date" value="${esc(c.endDate || '')}"></label>
+    <p class="sec-f span2" style="margin:-6px 4px 6px">Dni jazdy ustawiają się same: dzień po przylocie i dzień przed wylotem. Możesz je zmienić.</p>
     <label class="field"><span>Strefa czasowa</span><select id="ctz">${TZS.map((t) => `<option ${t === (c.tz || 'Europe/Madrid') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="field"><span>Telefon alarmowy organizatora</span><input id="cph" type="tel" value="${esc(c.emergencyPhone || '')}"></label>
     <label class="field"><span>Godzina zbiórki</span><input id="cmt" type="time" value="${esc(c.meetingTime || '08:30')}"></label><label class="field"><span>Miejsce zbiórki</span><input id="cmp" value="${esc(c.meetingPoint || '')}"></label></div>
     <label class="field"><span>Opis</span><textarea id="cd">${esc(c.description || '')}</textarea></label>
-    <label class="field"><span>Album Google Photos z tego obozu</span><input id="cal" type="url" inputmode="url" value="${esc(c.photoAlbum || '')}" placeholder="Wklej link „Udostępnij” do albumu (photos.app.goo.gl/… albo photos.google.com/share/…)"></label>
-    <p class="sec-f" style="margin:-6px 4px 14px">Zdjęcia obozu i dni wybierzesz prosto z albumu — aplikacja zapisuje tylko link, nie kopiuje zdjęć.</p>
+    <label class="field"><span>Album z tego wyjazdu (Google Photos)</span><input id="cal" type="url" inputmode="url" value="${esc(c.photoAlbum || '')}" placeholder="Wklej link „Udostępnij” do albumu (photos.app.goo.gl/… albo photos.google.com/share/…)"></label>
+    <p class="sec-f" style="margin:-6px 4px 14px">Wrzucasz tu zdjęcia w trakcie obozu. Same trafiają do dni według daty zrobienia, a uczestnicy dostają powiadomienie. Możesz dodać później.</p>
+    <label class="field"><span>Album ze zdjęciami do wyboru (np. z poprzedniego obozu w tym miejscu)</span><input id="cal2" type="url" inputmode="url" value="${esc(c.coverAlbum || '')}" placeholder="Link do dowolnego albumu Google Photos"></label>
+    <p class="sec-f" style="margin:-6px 4px 14px">Tylko do wybierania zdjęcia obozu i zdjęć dni. Uczestnicy nie dostają zdjęć z tego albumu.</p>
     <div class="sec-h" style="margin-left:4px">Zdjęcie obozu</div><div class="coverpick" id="ccp"></div>`;
 }
-const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, photoAlbum: $('#cal', el).value.trim(), meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
+function wireDates(el) {
+  const ca = $('#ca', el), cw = $('#cw', el), cs = $('#cs', el), ce = $('#ce', el);
+  const shift = (v, n) => { const d = new Date(v + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  let sTouched = !!cs.value && !!ca.value && cs.value !== shift(ca.value, 1), eTouched = !!ce.value && !!cw.value && ce.value !== shift(cw.value, -1);
+  cs.oninput = () => (sTouched = true); ce.oninput = () => (eTouched = true);
+  ca.onchange = () => { if (ca.value && (!sTouched || !cs.value)) cs.value = shift(ca.value, 1); if (ca.value && !cw.value) cw.value = shift(ca.value, 7); cw.onchange(); };
+  cw.onchange = () => { if (cw.value && (!eTouched || !ce.value)) ce.value = shift(cw.value, -1); };
+}
+// pickers: this trip's album and the one kept for choosing photos
+const albumsOf = (camp = S.d?.camp || {}) => [{ label: 'Album ze zdjęciami do wyboru', link: camp.coverAlbum || '' }, { label: 'Album z tego wyjazdu', link: camp.photoAlbum || '' }].filter((a) => a.link);
+const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, arriveDate: $('#ca', el).value, departDate: $('#cw', el).value, coverAlbum: $('#cal2', el).value.trim(), tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, photoAlbum: $('#cal', el).value.trim(), meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
 
 function campSheet() {
   const s = sheet(`<h2>Nowy obóz</h2>${campForm()}<div class="acts"><button class="btn" id="nx">Anuluj</button><button class="btn pri" id="no">Utwórz obóz</button></div>`);
-  const getCover = coverPicker(PHOTOS[0], $('#ccp', s.el), () => $('#cal', s.el).value.trim());
+  const getCover = coverPicker('', $('#ccp', s.el), () => albumsOf({ coverAlbum: $('#cal2', s.el).value.trim(), photoAlbum: $('#cal', s.el).value.trim() }));
+  wireDates(s.el);
   $('#nx', s.el).onclick = s.close;
   $('#no', s.el).onclick = async () => {
     try { const c = await api('/api/admin/camps', { body: readCampForm(s.el, getCover()) }); s.close(); await loadCamps(); location.hash = `camp/${c.id}/routes`; toast(`Utworzono. Kod dla uczestników: ${c.accessCode}`); }
@@ -673,7 +703,8 @@ function renderSettings() {
     <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div></div>`}
     <h2>Strava</h2>
     <div class="list"><div class="row"><div class="grow">Połączenie ze Stravą<div class="sub">${S.me.strava ? 'Uczestnicy mogą podłączyć konta i pokazać swoje jazdy w rankingu' : 'Uczestnicy będą mogli podłączyć konta Strava — włączymy to wkrótce'}</div></div>${S.me.strava ? '<span class="pill green">aktywne</span>' : '<span class="pill">wkrótce</span>'}</div></div></div></div>`;
-  const getCover = coverPicker(c.cover, $('#ccp'), () => $('#cal').value.trim());
+  const getCover = coverPicker(c.cover, $('#ccp'), () => albumsOf({ coverAlbum: $('#cal2').value.trim(), photoAlbum: $('#cal').value.trim() }));
+  wireDates($('#sf'));
   $('#csave').onclick = async () => {
     try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { ...readCampForm($('#sf'), getCover()), archived: $('#carch').checked } }); await loadCamps(); openCamp(S.campId, 'settings'); toast('Zapisano'); }
     catch (e) { toast(e.message, 'err'); }
