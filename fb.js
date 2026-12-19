@@ -529,6 +529,13 @@
   });
   on('POST', '/api/push', async ({ b }) => { await needMe(); await savePush(b, { admin: false, campId: myCamp(), uid: uid() }); return { ok: true }; });
   async function savePush(b, { admin, campId, uid: u }) {
+    // iPhone app: an APNs device token (64+ hex characters), sent through Apple by the server
+    if (b.apns) {
+      const t = String(b.apns).toLowerCase();
+      if (!/^[0-9a-f]{64,200}$/.test(t)) throw err(400, 'Niepoprawny token powiadomień');
+      await F.setDoc(d('pushSubs', 'ios-' + t.slice(0, 40)), { uid: u, admin, campId, email: null, apns: t, env: b.env === 'sandbox' ? 'sandbox' : 'production', createdAt: Date.now(), ua: 'ios-app' });
+      return;
+    }
     const s = b.subscription || b;
     if (!s?.endpoint || !/^https:\/\//.test(s.endpoint) || !s.keys?.p256dh || !s.keys?.auth) throw err(400, 'Niepoprawna subskrypcja');
     const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s.endpoint))), (x) => x.toString(16).padStart(2, '0')).join('').slice(0, 40);
