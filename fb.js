@@ -49,7 +49,7 @@
   const shiftDay = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
   const norm = (c) => (c && c.demo ? { ...c, startDate: shiftDay(-3), endDate: shiftDay(2) } : c);
   const campDay = (c) => { const n = dayDiff(c.startDate, localDate(c.tz)) + 1; const len = dayDiff(c.startDate, c.endDate) + 1; return { day: n, length: len, during: n >= 1 && n <= len }; };
-  const campPublic = (c) => ({ id: c.id, photoAlbum: c.photoAlbum || '', coverAlbum: c.coverAlbum || '', arriveDate: c.arriveDate || '', departDate: c.departDate || '', name: c.name, region: c.region, place: c.place || '', startDate: c.startDate, endDate: c.endDate, cover: c.cover, description: c.description || '', meetingPoint: c.meetingPoint || '', meetingTime: c.meetingTime || '08:30', emergencyPhone: c.emergencyPhone || '', tz: c.tz, archived: !!c.archived, demo: !!c.demo, today: campDay(c) });
+  const campPublic = (c) => ({ id: c.id, photoAlbum: c.photoAlbum || '', coverAlbum: c.coverAlbum || '', coverAlbums: c.coverAlbums || (c.coverAlbum ? [c.coverAlbum] : []), arriveDate: c.arriveDate || '', departDate: c.departDate || '', name: c.name, region: c.region, place: c.place || '', startDate: c.startDate, endDate: c.endDate, cover: c.cover, description: c.description || '', meetingPoint: c.meetingPoint || '', meetingTime: c.meetingTime || '08:30', emergencyPhone: c.emergencyPhone || '', tz: c.tz, archived: !!c.archived, demo: !!c.demo, today: campDay(c) });
   const campAdmin = (c) => ({ ...campPublic(c), accessCode: c.accessCode, rules: { ...RULES, ...(c.rules || {}) } });
   const routeSummary = (r) => ({ id: r.id, day: r.day, variant: r.variant, title: r.title, km: r.km, gain: r.gain, maxEle: r.maxEle, loop: !!r.loop, version: r.version || 1, group: r.group || '', updatedAt: r.updatedAt, stravaRoute: r.stravaRoute || null, profile: r.profile || [], wpts: r.wpts || [], bounds: r.bounds || null });
   const routeFull = (r) => ({ ...routeSummary(r), track: J(r.track, []) });
@@ -168,8 +168,10 @@
     }));
     return { regions: REGIONS, camps: out.sort((a, b) => a.startDate.localeCompare(b.startDate)) };
   });
+  // albums for picking photos: several links allowed, blanks and repeats dropped
+  const coverAlbumsOf = (v) => [...new Set((Array.isArray(v) ? v : [v]).map((x) => String(x || '').trim()).filter(Boolean))].slice(0, 12);
   function campFields(b, c = {}) {
-    const f = { name: String(b.name ?? c.name ?? '').trim(), region: b.region ?? c.region ?? REGIONS[0], place: b.place ?? c.place ?? '', startDate: b.startDate ?? c.startDate, endDate: b.endDate ?? c.endDate, cover: b.cover ?? c.cover ?? '../img/roque.webp', description: b.description ?? c.description ?? '', meetingPoint: b.meetingPoint ?? c.meetingPoint ?? '', meetingTime: b.meetingTime ?? c.meetingTime ?? '08:30', emergencyPhone: b.emergencyPhone ?? c.emergencyPhone ?? '', photoAlbum: String(b.photoAlbum ?? c.photoAlbum ?? '').trim(), coverAlbum: String(b.coverAlbum ?? c.coverAlbum ?? '').trim(), arriveDate: b.arriveDate ?? c.arriveDate ?? '', departDate: b.departDate ?? c.departDate ?? '', tz: b.tz ?? c.tz ?? 'Europe/Warsaw', archived: b.archived == null ? !!c.archived : !!b.archived };
+    const f = { name: String(b.name ?? c.name ?? '').trim(), region: b.region ?? c.region ?? REGIONS[0], place: b.place ?? c.place ?? '', startDate: b.startDate ?? c.startDate, endDate: b.endDate ?? c.endDate, cover: b.cover ?? c.cover ?? '../img/roque.webp', description: b.description ?? c.description ?? '', meetingPoint: b.meetingPoint ?? c.meetingPoint ?? '', meetingTime: b.meetingTime ?? c.meetingTime ?? '08:30', emergencyPhone: b.emergencyPhone ?? c.emergencyPhone ?? '', photoAlbum: String(b.photoAlbum ?? c.photoAlbum ?? '').trim(), coverAlbums: coverAlbumsOf(b.coverAlbums ?? (b.coverAlbum != null ? [b.coverAlbum] : null) ?? c.coverAlbums ?? [c.coverAlbum]), arriveDate: b.arriveDate ?? c.arriveDate ?? '', departDate: b.departDate ?? c.departDate ?? '', tz: b.tz ?? c.tz ?? 'Europe/Warsaw', archived: b.archived == null ? !!c.archived : !!b.archived };
     if (!f.name) throw err(400, 'Podaj nazwę obozu');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDate || '') || !/^\d{4}-\d{2}-\d{2}$/.test(f.endDate || '')) throw err(400, 'Podaj daty obozu');
     if (f.endDate < f.startDate) throw err(400, 'Ostatni dzień jazdy jest przed pierwszym');
@@ -177,6 +179,7 @@
     if (f.departDate && !/^\d{4}-\d{2}-\d{2}$/.test(f.departDate)) f.departDate = '';
     if (f.arriveDate && f.arriveDate > f.startDate) throw err(400, 'Pierwszy dzień jazdy jest przed przylotem');
     if (f.departDate && f.departDate < f.endDate) throw err(400, 'Ostatni dzień jazdy jest po wylocie');
+    f.coverAlbum = f.coverAlbums[0] || '';
     return f;
   }
   const codeDoc = (c) => ({ campId: c.id, name: c.name, cover: c.cover, startDate: c.startDate, endDate: c.endDate, arriveDate: c.arriveDate || '', departDate: c.departDate || '', archived: !!c.archived });

@@ -439,6 +439,7 @@ function albumPicker(links) {
       try {
         const a = await api('/api/admin/album', { body: { url: link, fresh } });
         $('#alt', s.el).textContent = a.title;
+        const tab = $(`#alsw button[data-i="${links.findIndex((l) => l.link === link)}"]`, s.el); if (tab) tab.textContent = a.title;
         $('#alsub', s.el).innerHTML = `${a.photos.length} zdjęć · kliknij, żeby wybrać · <a href="${esc(a.link)}" target="_blank" rel="noopener">otwórz album</a>`;
         $('#alg', s.el).innerHTML = a.photos.map((p) => `<button type="button" data-u="${esc(p.u)}" aria-label="Zdjęcie z albumu"><img referrerpolicy="no-referrer" decoding="async" data-src="${esc(p.u)}=w360-h240-c" alt=""></button>`).join('');
         lazyThumbs($('#alg', s.el));
@@ -446,6 +447,7 @@ function albumPicker(links) {
       } catch (e) { $('#alsub', s.el).textContent = e.message; }
     };
     $('#alref', s.el).onclick = () => load(true);
+    links.forEach((l, i) => { if (i) api('/api/admin/album', { body: { url: l.link } }).then((a) => { const t = $(`#alsw button[data-i="${i}"]`, s.el); if (t) t.textContent = a.title; }).catch(() => {}); });
     $$('#alsw button', s.el).forEach((b) => (b.onclick = () => { $$('#alsw button', s.el).forEach((x) => x.classList.toggle('on', x === b)); link = links[+b.dataset.i].link; load(false); }));
     load(false);
   });
@@ -664,8 +666,9 @@ function campForm(c = {}) {
     <label class="field"><span>Opis</span><textarea id="cd">${esc(c.description || '')}</textarea></label>
     <label class="field"><span>Album z tego wyjazdu (Google Photos)</span><input id="cal" type="url" inputmode="url" value="${esc(c.photoAlbum || '')}" placeholder="Wklej link „Udostępnij” do albumu (photos.app.goo.gl/… albo photos.google.com/share/…)"></label>
     <p class="sec-f" style="margin:-6px 4px 14px">Wrzucasz tu zdjęcia w trakcie obozu. Same trafiają do dni według daty zrobienia, a uczestnicy dostają powiadomienie. Możesz dodać później.</p>
-    <label class="field"><span>Album ze zdjęciami do wyboru (np. z poprzedniego obozu w tym miejscu)</span><input id="cal2" type="url" inputmode="url" value="${esc(c.coverAlbum || '')}" placeholder="Link do dowolnego albumu Google Photos"></label>
-    <p class="sec-f" style="margin:-6px 4px 14px">Tylko do wybierania zdjęcia obozu i zdjęć dni. Uczestnicy nie dostają zdjęć z tego albumu.</p>
+    <div class="field"><span>Albumy ze zdjęciami do wyboru (np. z poprzednich obozów w tym miejscu)</span><div id="cal2list">${coverAlbumRows(c)}</div>
+    <button type="button" class="btn sm" id="cal2add" style="margin-top:8px">＋ Dodaj kolejny album</button></div>
+    <p class="sec-f" style="margin:6px 4px 14px">Tylko do wybierania zdjęcia obozu i zdjęć dni. Możesz dodać kilka. Uczestnicy nie dostają zdjęć z tych albumów.</p>
     <div class="sec-h" style="margin-left:4px">Zdjęcie obozu</div><div class="coverpick" id="ccp"></div>`;
 }
 function wireDates(el) {
@@ -677,12 +680,27 @@ function wireDates(el) {
   cw.onchange = () => { if (cw.value && (!eTouched || !ce.value)) ce.value = shift(cw.value, -1); };
 }
 // pickers: this trip's album and the one kept for choosing photos
-const albumsOf = (camp = S.d?.camp || {}) => [{ label: 'Album ze zdjęciami do wyboru', link: camp.coverAlbum || '' }, { label: 'Album z tego wyjazdu', link: camp.photoAlbum || '' }].filter((a) => a.link);
-const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, arriveDate: $('#ca', el).value, departDate: $('#cw', el).value, coverAlbum: $('#cal2', el).value.trim(), tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, photoAlbum: $('#cal', el).value.trim(), meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
+const coverLinks = (camp) => (camp.coverAlbums?.length ? camp.coverAlbums : camp.coverAlbum ? [camp.coverAlbum] : []);
+const albumRow = (v = '') => `<div class="albrow"><input class="cal2" type="url" inputmode="url" value="${esc(v)}" placeholder="Link do albumu Google Photos"><button type="button" class="btn sm ghost" data-delalb title="Usuń">${icon('x')}</button></div>`;
+const coverAlbumRows = (c) => (coverLinks(c).length ? coverLinks(c) : ['']).map(albumRow).join('');
+function wireAlbums(el) {
+  const list = $('#cal2list', el);
+  const wire = () => $$('[data-delalb]', list).forEach((b) => (b.onclick = () => { if ($$('.albrow', list).length > 1) b.closest('.albrow').remove(); else $('input', b.closest('.albrow')).value = ''; }));
+  $('#cal2add', el).onclick = () => { list.insertAdjacentHTML('beforeend', albumRow()); wire(); $$('input', list).at(-1).focus(); };
+  wire();
+}
+const formCoverAlbums = (el) => $$('#cal2list .cal2', el).map((i) => i.value.trim()).filter(Boolean);
+// pickers: every album for choosing photos, then this trip's album
+const albumsOf = (camp = S.d?.camp || {}) => {
+  const picks = coverLinks(camp).map((link, i, all) => ({ label: all.length > 1 ? `Do wyboru ${i + 1}` : 'Do wyboru', link }));
+  return [...picks, { label: 'Z tego wyjazdu', link: camp.photoAlbum || '' }].filter((a) => a.link);
+};
+const readCampForm = (el, cover) => ({ name: $('#cn', el).value, region: $('#cr', el).value, place: $('#cpl', el).value, startDate: $('#cs', el).value, endDate: $('#ce', el).value, arriveDate: $('#ca', el).value, departDate: $('#cw', el).value, coverAlbums: formCoverAlbums(el), tz: $('#ctz', el).value, emergencyPhone: $('#cph', el).value, photoAlbum: $('#cal', el).value.trim(), meetingTime: $('#cmt', el).value, meetingPoint: $('#cmp', el).value, description: $('#cd', el).value, cover });
 
 function campSheet() {
   const s = sheet(`<h2>Nowy obóz</h2>${campForm()}<div class="acts"><button class="btn" id="nx">Anuluj</button><button class="btn pri" id="no">Utwórz obóz</button></div>`);
-  const getCover = coverPicker('', $('#ccp', s.el), () => albumsOf({ coverAlbum: $('#cal2', s.el).value.trim(), photoAlbum: $('#cal', s.el).value.trim() }));
+  const getCover = coverPicker('', $('#ccp', s.el), () => albumsOf({ coverAlbums: formCoverAlbums(s.el), photoAlbum: $('#cal', s.el).value.trim() }));
+  wireAlbums(s.el);
   wireDates(s.el);
   $('#nx', s.el).onclick = s.close;
   $('#no', s.el).onclick = async () => {
@@ -703,7 +721,8 @@ function renderSettings() {
     <div class="list"><div class="row"><div class="grow">${esc(S.me.email)}<div class="sub">Zmień hasło do panelu</div></div><input type="password" class="input" id="npw" placeholder="Nowe hasło (min. 8 znaków)" style="max-width:240px"><button class="btn sm" id="spw">Zmień</button></div></div>`}
     <h2>Strava</h2>
     <div class="list"><div class="row"><div class="grow">Połączenie ze Stravą<div class="sub">${S.me.strava ? 'Uczestnicy mogą podłączyć konta i pokazać swoje jazdy w rankingu' : 'Uczestnicy będą mogli podłączyć konta Strava — włączymy to wkrótce'}</div></div>${S.me.strava ? '<span class="pill green">aktywne</span>' : '<span class="pill">wkrótce</span>'}</div></div></div></div>`;
-  const getCover = coverPicker(c.cover, $('#ccp'), () => albumsOf({ coverAlbum: $('#cal2').value.trim(), photoAlbum: $('#cal').value.trim() }));
+  const getCover = coverPicker(c.cover, $('#ccp'), () => albumsOf({ coverAlbums: formCoverAlbums($('#sf')), photoAlbum: $('#cal').value.trim() }));
+  wireAlbums($('#sf'));
   wireDates($('#sf'));
   $('#csave').onclick = async () => {
     try { S.d.camp = await api(`/api/admin/camps/${S.campId}`, { method: 'PATCH', body: { ...readCampForm($('#sf'), getCover()), archived: $('#carch').checked } }); await loadCamps(); openCamp(S.campId, 'settings'); toast('Zapisano'); }

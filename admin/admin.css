@@ -318,3 +318,10 @@ body { background: #fff; }
 
 .hero .herophoto { margin-top: 12px; background: rgba(255,255,255,.92); color: #1c1c1e; border: 0; }
 .hero .herophoto .i { width: 16px; height: 16px; margin-right: 6px; }
+
+/* several albums for picking photos */
+.albrow { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.albrow input { flex: 1; min-width: 0; }
+.albrow .btn.ghost { background: transparent; border: 0; padding: 6px; color: #8e8e93; }
+.albrow .btn.ghost .i { width: 16px; height: 16px; }
+#alsw { flex-wrap: wrap; max-width: 100%; }
