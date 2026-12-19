@@ -307,3 +307,10 @@ body { background: #fff; }
 @media (max-width: 900px) { .daycard.empty { grid-template-columns: 1fr; gap: 10px; } }
 .daycard.empty .dayhead { text-align: left; }
 .daycard.empty .dayadd .btn { background: #fff; }
+
+/* album auto-sync bar */
+.albumbar { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin: 0 0 16px; border-radius: 14px; background: #fff; box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 0 0 1px rgba(0,0,0,.05); }
+.albumbar .ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: #E8F1FE; color: #1C7CF2; }
+.albumbar .ic .i { width: 20px; height: 20px; }
+.albumbar .grow { min-width: 0; }
+.albumbar .sub { color: var(--muted, #6b6b70); font-size: 13px; margin-top: 2px; line-height: 1.4; }

@@ -438,7 +438,7 @@ function connect() {
   es.addEventListener('left', (e) => { S.live.delete(JSON.parse(e.data).id); if (S.screen === 'map') drawLive(); });
   es.addEventListener('notification', async (e) => {
     const n = JSON.parse(e.data);
-    const item = { id: n.id, kind: n.kind, title: n.title, body: n.body, routeId: n.route_id, urgent: !!n.urgent, sender: n.sender, createdAt: n.created_at, read: false };
+    const item = { id: n.id, kind: n.kind, title: n.title, body: n.body, routeId: n.route_id, day: n.day, urgent: !!n.urgent, sender: n.sender, createdAt: n.created_at, read: false };
     S.notifs.unshift(item);
     if (n.kind === 'route') { await refresh().catch(() => {}); S.routes.delete(n.route_id); }
     if (S.screen === 'notif') { markRead([n.id]); renderNotif(); } else { S.data.unread++; setBadge(S.data.unread); banner(item); }
@@ -455,7 +455,7 @@ function banner(n) {
   b.className = 'banner' + (n.urgent ? ' urgent' : '');
   b.innerHTML = `<img src="../img/icon-192.png" alt=""><div class="grow"><b>${esc(n.title)}</b>${esc(n.body).slice(0, 140)}</div>`;
   b.hidden = false;
-  b.onclick = () => { b.hidden = true; location.hash = n.routeId ? `#route/${n.routeId}` : '#notif'; };
+  b.onclick = () => { b.hidden = true; location.hash = n.routeId ? `#route/${n.routeId}` : n.day ? `#day/${n.day}` : '#notif'; };
   clearTimeout(b._t); b._t = setTimeout(() => (b.hidden = true), n.urgent ? 12000 : 6000);
   if (navigator.vibrate) navigator.vibrate(n.urgent ? [300, 100, 300] : 80);
 }
@@ -469,7 +469,7 @@ function renderNotif() {
   $('#s-notif').innerHTML = `<h1 class="lt">Wiadomości<small>Od organizatora i automatyczne</small></h1>
     ${!pushOn ? `<div class="hint"><b>Włącz powiadomienia</b>, żeby wiadomości o zmianach tras i zbiórkach przychodziły także przy zamkniętej aplikacji.${isIOS && !isStandalone ? ' Na iPhonie najpierw dodaj aplikację do ekranu początkowego.' : ''}<br><button class="btn pri sm" style="margin-top:8px" id="pushBtn">Włącz powiadomienia</button></div>` : ''}
     ${S.notifs.map((n) => `<div class="ncard ${n.urgent ? 'urgent' : !n.read ? 'unread' : ''}"><div class="ni">${kindIcon(n.kind)}</div><div class="grow"><b>${esc(n.title)}</b><p>${esc(n.body)}</p><small>${n.sender === 'auto' ? 'Automatycznie' : n.sender === 'organizer' ? 'Organizator' : esc(n.sender)} · ${ago(n.createdAt)}</small>
-      ${n.routeId ? `<br><button class="btn sm" onclick="location.hash='#route/${n.routeId}'">Zobacz trasę</button>` : ''}</div></div>`).join('') || `<div class="empty"><div class="e">${icon('inbox')}</div>Na razie cisza. Tu pojawią się komunikaty organizatora.</div>`}`;
+      ${n.routeId ? `<br><button class="btn sm" onclick="location.hash='#route/${n.routeId}'">Zobacz trasę</button>` : n.day ? `<br><button class="btn sm" onclick="location.hash='#day/${n.day}'">Zobacz zdjęcia</button>` : ''}</div></div>`).join('') || `<div class="empty"><div class="e">${icon('inbox')}</div>Na razie cisza. Tu pojawią się komunikaty organizatora.</div>`}`;
   $('#pushBtn')?.addEventListener('click', enablePush);
   const unread = S.notifs.filter((n) => !n.read).map((n) => n.id);
   if (unread.length) setTimeout(() => { markRead(unread); S.notifs.forEach((n) => (n.read = true)); S.data.unread = 0; setBadge(0); }, 1200);

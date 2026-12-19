@@ -56,7 +56,7 @@
   const pub = (m) => ({ id: m.id, name: m.name, color: m.color, group: m.group || '', role: m.role || 'rider', strava: m.stravaId ? `https://www.strava.com/athletes/${m.stravaId}` : null, avatar: m.stravaAvatar || null });
   const isFor = (n, m) => !n.target || n.target === 'all' || (n.target.startsWith('group:') && m.group === n.target.slice(6)) || (n.target.startsWith('p:') && n.target.slice(2).split(',').includes(m.id)) || (n.target === 'staff' && m.role === 'staff');
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-  const notifOut = (n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', route_id: n.routeId || null, target: n.target || 'all', sender: n.sender, urgent: n.urgent ? 1 : 0, created_at: n.createdAt });
+  const notifOut = (n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', route_id: n.routeId || null, day: n.day ?? null, target: n.target || 'all', sender: n.sender, urgent: n.urgent ? 1 : 0, created_at: n.createdAt });
   const gpxLib = () => window.__gpx.exports;
   const hav = (a, b) => gpxLib().haversine(a, b);
   const trimDay = (o) => o;
@@ -225,7 +225,7 @@
   const slimPhoto = (p) => ({ id: String(p.id || ''), u: String(p.u), w: +p.w || 0, h: +p.h || 0, t: +p.t || 0 });
   async function albumOf(c, fresh) {
     if (!c.photoAlbum) return null;
-    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: c.photoAlbum, fresh: !!fresh }) });
+    const r = await realFetch('https://europe-central2-kubaflo-apps.cloudfunctions.net/photos', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() }, body: JSON.stringify({ url: c.photoAlbum, fresh: !!fresh, campId: c.id }) });
     const a = await r.json().catch(() => ({}));
     if (!r.ok) throw err(r.status, a.error || 'Nie udało się wczytać zdjęć z albumu');
     return a;
@@ -256,7 +256,9 @@
   on('POST', '/api/admin/camps/:id/dayphotos', async ({ p, b }) => {
     await adminMe(); const c = await loadCamp(p.id);
     const [a, days] = await Promise.all([albumOf(c, b.fresh), daysOf(c.id)]);
-    return { album: a ? { title: a.title, link: a.link, count: a.photos.length } : null, days: photosByDay(c, a, days) };
+    const watch = c.photoAlbum ? await F.getDoc(d('camps', c.id, 'state', 'album')).then(data).catch(() => null) : null;
+    return { album: a ? { title: a.title, link: a.link, count: a.photos.length } : null, days: photosByDay(c, a, days), check: a?.check || null,
+      watch: watch ? { checkedAt: watch.checkedAt || null, lastNew: watch.lastNew || null } : null };
   });
   on('PUT', '/api/admin/camps/:id/days/:day/photos', async ({ p, b }) => {
     await adminMe(); const day = +p.day;
@@ -504,7 +506,7 @@
   on('GET', '/api/notifications', async () => {
     const m = await needMe(); const reads = await readIds(myCamp());
     const ns = await all(F.query(col('camps', myCamp(), 'notifications'), F.orderBy('createdAt', 'desc'), F.limit(100)));
-    return ns.filter((n) => isFor(n, m)).map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', routeId: n.routeId || null, urgent: !!n.urgent, sender: n.sender, createdAt: n.createdAt, read: reads.has(n.id) }));
+    return ns.filter((n) => isFor(n, m)).map((n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', routeId: n.routeId || null, day: n.day ?? null, urgent: !!n.urgent, sender: n.sender, createdAt: n.createdAt, read: reads.has(n.id) }));
   });
   on('POST', '/api/notifications/read', async ({ b }) => {
     await needMe(); const cid = myCamp(); const reads = await readIds(cid);
@@ -647,7 +649,7 @@
         if (type === 'removed') return this.fire('hidden', { id: x.id });
         this.fire('position', { ...x, stale: false });
       });
-      this.watch(F.query(col('camps', cid, 'notifications'), F.orderBy('createdAt', 'desc'), F.limit(5)), (type, n) => { if (type === 'added') this.fire('notification', notifOut(n)); });
+      this.watch(F.query(col('camps', cid, 'notifications'), F.orderBy('createdAt', 'desc'), F.limit(5)), (type, n) => { if (type === 'added') { if (n.kind === 'photos') photoCache = null; this.fire('notification', notifOut(n)); } });
       this.watch(col('camps', cid, 'routes'), (type, r) => this.fire(type === 'modified' ? 'route' : 'plan', { id: r.id, version: r.version }));
       this.watch(col('camps', cid, 'days'), () => this.fire('plan', {}));
       this.watch(d('camps', cid), () => this.fire('camp', {}));

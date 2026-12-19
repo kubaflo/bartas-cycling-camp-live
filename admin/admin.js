@@ -148,6 +148,7 @@ function renderRoutes() {
   const dayNums = [...new Set([...Array.from({ length: len }, (_, i) => i + 1), ...days.map((d) => d.day), ...routes.map((r) => r.day)])].sort((a, b) => a - b);
   $('#page').innerHTML = `
     <h2>Dni i trasy</h2><p class="lead">Dni obozu są tu od razu, według dat. „Edytuj” dodaje tytuł, opis i zdjęcie, a „Dodaj trasę” przy dniu wgrywa GPX. Możesz też wrzucić wszystkie pliki naraz — nazwa „D.2 v.1 - Tytuł” sama ustawi dzień i wariant.</p>
+    ${camp.photoAlbum ? `<div class="albumbar"><span class="ic">${icon('image')}</span><div class="grow"><b>Zdjęcia dodają się same</b><div class="sub" id="albumWatch">Wrzucaj zdjęcia do albumu w Google Photos. Aplikacja sprawdza go co 10 minut, przypisuje zdjęcia do dni według daty zrobienia i wysyła uczestnikom powiadomienie.</div></div><button class="btn sm" id="albumNow">Sprawdź teraz</button></div>` : ''}
     <div class="drop" id="drop"><b>Przeciągnij tutaj pliki GPX</b>możesz wrzucić wszystkie naraz<br><button class="btn pri sm" id="pick">Wybierz pliki…</button><input type="file" id="file" accept=".gpx,application/gpx+xml" multiple hidden><div class="uplog" id="uplog"></div></div>
     ${dayNums.map((n) => dayCard(n, days.find((d) => d.day === n), routes.filter((r) => r.day === n), camp)).join('') || '<p class="empty">Nie ma jeszcze tras. Dodaj pierwsze pliki GPX.</p>'}
     <button class="btn" id="addDay">＋ Dodaj kolejny dzień</button><input type="file" id="dayfile" accept=".gpx,application/gpx+xml" multiple hidden>`;
@@ -169,6 +170,14 @@ function renderRoutes() {
   $$('[data-dpedit]').forEach((b) => (b.onclick = () => dayPhotosSheet(+b.dataset.dpedit)));
   // a click anywhere on the thumbnails opens the same manager
   $$('.dphotos .dstrip').forEach((st) => (st.onclick = () => dayPhotosSheet(+st.closest('.dphotos').dataset.dp)));
+  const now = $('#albumNow');
+  if (now) now.onclick = async () => {
+    now.disabled = true; now.textContent = 'Sprawdzam…';
+    await loadDayPhotos(true);
+    now.disabled = false; now.textContent = 'Sprawdź teraz';
+    const ck = S.dp?.check;
+    toast(ck?.announced ? `${ck.announced.title}: wysłano powiadomienie` : ck?.first ? 'Album podłączony. Od teraz nowe zdjęcia będą ogłaszane' : 'Brak nowych zdjęć');
+  };
   loadDayPhotos();
 }
 
@@ -178,6 +187,12 @@ async function loadDayPhotos(fresh) {
   if (!camp.photoAlbum) return;
   try { S.dp = await api(`/api/admin/camps/${camp.id}/dayphotos`, { body: { fresh } }); }
   catch (e) { $$('.dphotos .sub').forEach((x) => (x.textContent = e.message)); return; }
+  const w = S.dp.watch, aw = $('#albumWatch');
+  if (aw && w?.checkedAt) {
+    const hm = (t) => new Date(t).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    const ln = w.lastNew ? ` Ostatnio nowe: ${w.lastNew.total} (${new Date(w.lastNew.at).toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' })}, ${hm(w.lastNew.at)}).` : '';
+    aw.textContent = `Aplikacja sprawdza album co 10 minut, przypisuje zdjęcia do dni według daty zrobienia i wysyła uczestnikom powiadomienie. Ostatnie sprawdzenie: ${hm(w.checkedAt)}.${ln}`;
+  }
   $$('.dphotos').forEach((el) => {
     const v = S.dp.days[el.dataset.dp] || { photos: [], picked: false };
     $('.sub', el).textContent = v.photos.length ? `${v.photos.length} ${v.picked ? '· wybrane przez Ciebie' : '· z dnia zdjęcia'}` : 'brak zdjęć z tego dnia';
