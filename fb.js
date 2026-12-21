@@ -53,7 +53,7 @@
   const campAdmin = (c) => ({ ...campPublic(c), accessCode: c.accessCode, rules: { ...RULES, ...(c.rules || {}) } });
   const routeSummary = (r) => ({ id: r.id, day: r.day, variant: r.variant, title: r.title, km: r.km, gain: r.gain, maxEle: r.maxEle, loop: !!r.loop, version: r.version || 1, group: r.group || '', updatedAt: r.updatedAt, stravaRoute: r.stravaRoute || null, profile: r.profile || [], wpts: r.wpts || [], bounds: r.bounds || null });
   const routeFull = (r) => ({ ...routeSummary(r), track: J(r.track, []) });
-  const pub = (m) => ({ id: m.id, name: m.name, color: m.color, group: m.group || '', role: m.role || 'rider', strava: m.stravaId ? `https://www.strava.com/athletes/${m.stravaId}` : null, avatar: m.stravaAvatar || null });
+  const pub = (m) => ({ id: m.id, name: m.name, color: m.color, group: m.group || '', role: m.role || 'rider', strava: m.stravaId ? `https://www.strava.com/athletes/${m.stravaId}` : null, avatar: m.avatar || m.stravaAvatar || null });
   const isFor = (n, m) => !n.target || n.target === 'all' || (n.target.startsWith('group:') && m.group === n.target.slice(6)) || (n.target.startsWith('p:') && n.target.slice(2).split(',').includes(m.id)) || (n.target === 'staff' && m.role === 'staff');
   const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
   const notifOut = (n) => ({ id: n.id, kind: n.kind, title: n.title, body: n.body || '', route_id: n.routeId || null, day: n.day ?? null, target: n.target || 'all', sender: n.sender, urgent: n.urgent ? 1 : 0, created_at: n.createdAt });
@@ -449,7 +449,7 @@
     const m = await needMe(); const c = await loadCamp(myCamp());
     const [days, routes, ns, reads, cfg] = await Promise.all([daysOf(c.id), routesOf(c.id), all(F.query(col('camps', c.id, 'notifications'), F.orderBy('createdAt', 'desc'), F.limit(100))), readIds(c.id), F.getDoc(d('config', 'public')).then(data).catch(() => null)]);
     const unread = ns.filter((n) => isFor(n, m) && n.createdAt > m.joinedAt - 7 * 864e5 && !reads.has(n.id)).length;
-    return { me: { ...pub(m), sharing: m.sharing !== false, phone: m.phone || '', stravaName: m.stravaName || null, stravaConnected: !!m.stravaId }, camp: campPublic(c), days, routes, unread, vapidKey: cfg?.vapidKey || '', strava: !!cfg?.strava };
+    return { me: { ...pub(m), photo: !!m.avatar, shareUntil: m.shareUntil || null, sharing: m.sharing !== false, phone: m.phone || '', stravaName: m.stravaName || null, stravaConnected: !!m.stravaId }, camp: campPublic(c), days, routes, unread, vapidKey: cfg?.vapidKey || '', strava: !!cfg?.strava };
   });
   let readCache = null;
   async function readIds(cid) {
@@ -462,9 +462,15 @@
     if (b.name != null) upd.name = String(b.name).trim().slice(0, 40) || m.name;
     if (b.sharing != null) upd.sharing = !!b.sharing;
     if (b.phone != null) upd.phone = String(b.phone).slice(0, 30);
+    if (b.shareUntil !== undefined) upd.shareUntil = Number.isFinite(+b.shareUntil) && b.shareUntil !== null ? Math.round(+b.shareUntil) : null;
+    if (b.avatar !== undefined) {
+      if (b.avatar === null || b.avatar === '') upd.avatar = null;
+      else if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(b.avatar) && b.avatar.length <= 60000) upd.avatar = b.avatar;
+      else throw err(400, 'Zdjęcie jest za duże albo w złym formacie');
+    }
     await F.updateDoc(d('camps', myCamp(), 'members', uid()), upd);
     if (upd.sharing === false) await F.deleteDoc(d('camps', myCamp(), 'positions', uid())).catch(() => {});
-    return { ok: true, sharing: upd.sharing ?? m.sharing !== false, name: upd.name ?? m.name };
+    return { ok: true, sharing: upd.sharing ?? m.sharing !== false, name: upd.name ?? m.name, avatar: upd.avatar !== undefined ? upd.avatar : (m.avatar || null) };
   });
   on('DELETE', '/api/me', async () => {
     const cid = myCamp();

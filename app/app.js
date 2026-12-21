@@ -5,7 +5,7 @@ const ls = localStorage;
 
 const S = {
   token: ls.ccToken || null, data: null, notifs: [], live: new Map(), routes: new Map(), es: null,
-  riding: ls.ccRiding === '1', keepAwake: ls.ccAwake !== '0', watch: null, queue: JSON.parse(ls.ccQueue || '[]'),
+  riding: ls.ccRiding === '1' && +ls.ccUntil > Date.now(), keepAwake: ls.ccAwake !== '0', watch: null, queue: JSON.parse(ls.ccQueue || '[]'),
   lastQueued: null, lastSent: 0, myPos: null, battery: null, wake: null, map: null, todayKm: 0,
 };
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -54,17 +54,27 @@ $('#joinForm').onsubmit = async (ev) => {
       if (code.length < 8) { err.textContent = 'Kod ma 8 znaków'; return; }
       joinCamp = (await api('/api/join', { body: { code } })).camp;
       $('#joinCamp').innerHTML = `<img src="${esc(joinCamp.cover)}" alt=""><div><b>${esc(joinCamp.name)}</b>${stayRange(joinCamp)}</div>`;
-      $('#step1').hidden = true; $('#step2').hidden = false; $('#joinLead').textContent = 'Jak masz na imię? Tak zobaczy Cię grupa na mapie.'; $('#nameIn').value = ls.ccName || ''; $('#nameIn').focus();
+      $('#step1').hidden = true; $('#step2').hidden = false; $('#joinLead').textContent = 'Jak się nazywasz? Tak zobaczy Cię grupa na mapie.'; $('#nameIn').value = ls.ccName || ''; $('#surIn').value = ls.ccSurname || ''; $('#nameIn').focus();
       return;
     }
-    const name = $('#nameIn').value.trim();
-    if (name.length < 2) { err.textContent = 'Podaj imię'; return; }
-    const r = await api('/api/join', { body: { code, name } });
-    S.token = ls.ccToken = r.token; ls.ccName = name;
+    const first = $('#nameIn').value.trim(), last = $('#surIn').value.trim();
+    if (first.length < 2) { err.textContent = 'Podaj imię'; return; }
+    if (last.length < 2) { err.textContent = 'Podaj nazwisko'; return; }
+    const r = await api('/api/join', { body: { code, name: fullName(first, last) } });
+    S.token = ls.ccToken = r.token; ls.ccName = first; ls.ccSurname = last;
     location.hash = '#today';
     boot();
   } catch (e) { err.textContent = e.message; }
 };
+
+const fullName = (f, l) => `${f} ${l}`.replace(/\s+/g, ' ').trim();
+const splitName = (n) => { const t = String(n || '').trim(), i = t.indexOf(' '); return i < 0 ? [t, ''] : [t.slice(0, i), t.slice(i + 1).trim()]; };
+// "o 15:40", "jutro o 21:00", "czw. 14.01, 21:00"
+function untilLabel(ms) {
+  const d = new Date(ms), days = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  const hm = d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+  return days <= 0 ? 'o ' + hm : days === 1 ? 'jutro o ' + hm : `${['niedz.', 'pon.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.'][d.getDay()]} ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}, ${hm}`;
+}
 
 function leave(expired) {
   stopRide();
@@ -139,9 +149,9 @@ function renderToday() {
 function rideCard() {
   if (S.riding) {
     const sent = S.lastSent ? ago(S.lastSent) : 'czekam na GPS…';
-    return `<div class="ride on" id="ride"><div class="ic">${icon('bike')}</div><div class="grow"><b>Jedziesz — grupa Cię widzi</b><small id="rideInfo">${S.myPos ? `dokładność ${Math.round(S.myPos.acc)} m · wysłano ${sent}` : 'szukam sygnału GPS…'}${!navigator.onLine && S.queue.length ? ` · brak zasięgu, ${S.queue.length} pkt czeka` : ''}</small></div><button class="btn sm" id="rideBtn">Stop</button></div>`;
+    return `<div class="ride on" id="ride"><div class="ic">${icon('bike')}</div><div class="grow"><b>Jedziesz — grupa Cię widzi</b><small id="rideInfo">${+ls.ccUntil ? `Wyłączy się samo ${untilLabel(+ls.ccUntil)} · ` : ''}${S.myPos ? `dokładność ${Math.round(S.myPos.acc)} m · wysłano ${sent}` : 'szukam sygnału GPS…'}${!navigator.onLine && S.queue.length ? ` · brak zasięgu, ${S.queue.length} pkt czeka` : ''}</small></div><button class="btn sm" id="rideBtn">Stop</button></div>`;
   }
-  return `<div class="ride" id="ride"><div class="ic">${icon('pin')}</div><div class="grow"><b>Ruszasz?</b><small>Udostępnij lokalizację grupie i organizatorowi na czas jazdy</small></div><button class="btn pri sm" id="rideBtn">Start</button></div>`;
+  return `<div class="ride" id="ride"><div class="ic">${icon('pin')}</div><div class="grow"><b>Ruszasz?</b><small>${S.endedNote || 'Udostępnij lokalizację na czas jazdy. Ty wybierasz, na jak długo — potem wyłączy się sama.'}</small></div><button class="btn pri sm" id="rideBtn">Start</button></div>`;
 }
 function updateRideInfo() {
   const r = $('#ride'); if (!r || S.screen !== 'today') return;
@@ -388,9 +398,47 @@ setInterval(() => { if (S.screen === 'map') drawLive(); }, 20000);
 function setMyPos(p) {
   S.myPos = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, speed: p.coords.speed, heading: p.coords.heading, ts: p.timestamp || Date.now() };
 }
-async function startRide(resume) {
+// Sharing always has an end the rider picks: 2 h, 4 h, end of today, end of camp. Then it stops by itself.
+function campEnd() { const e = S.data?.camp?.endDate; return e ? new Date(e + 'T21:00:00').getTime() : Date.now() + 12 * 36e5; }
+function shareChoices() {
+  const now = Date.now(), end = campEnd(), cap = (t) => Math.min(t, end), tonight = new Date().setHours(21, 0, 0, 0);
+  const list = [['Na 2 godziny', 'krótka przejażdżka', 'clock', cap(now + 2 * 36e5)], ['Na 4 godziny', 'typowy etap', 'clock', cap(now + 4 * 36e5)]];
+  if (tonight - now > 4.5 * 36e5) list.push(['Do końca dnia', 'cały dzisiejszy etap', 'sun', cap(tonight)]);
+  if (end - now > 24 * 36e5) list.push(['Do końca obozu', 'bez codziennego włączania — możesz zatrzymać w każdej chwili', 'calendar', end]);
+  return list.filter((c) => c[3] > now);
+}
+function askRide() {
+  const b = document.createElement('div');
+  b.className = 'backdrop';
+  b.innerHTML = `<div class="sheet sharesheet"><div class="grab"></div><h2>Na jak długo udostępnić lokalizację?</h2>
+    <p class="lead">Grupa i organizator zobaczą Cię na mapie. Po wybranym czasie aplikacja <b>sama przestanie</b> wysyłać lokalizację. Możesz też zatrzymać ją wcześniej przyciskiem Stop.</p>
+    <div class="list">${shareChoices().map((c, i) => `<div class="row tap" data-i="${i}"><span class="ri">${icon(c[2])}</span><div class="grow"><b>${c[0]}</b><div class="sub">${c[1]}</div></div><span class="until">${untilLabel(c[3])}</span></div>`).join('')}</div>
+    <p class="sec-f" style="margin:10px 4px 0">Nigdy nie śledzimy Cię bez naciśnięcia Start ani po zakończeniu obozu.</p></div>`;
+  document.body.appendChild(b);
+  const list = shareChoices();
+  b.onclick = (e) => { const r = e.target.closest('[data-i]'); if (r) { b.remove(); startRide(false, list[+r.dataset.i][3]); } else if (e.target === b) b.remove(); };
+}
+let endTimer = null;
+function armEnd() {
+  clearTimeout(endTimer);
+  const left = +ls.ccUntil - Date.now();
+  if (left > 0) endTimer = setTimeout(autoStop, Math.min(left, 2 ** 31 - 1));
+}
+function autoStop() {
+  if (!S.riding) return;
+  stopRide();
+  S.endedNote = 'Minął wybrany czas — udostępnianie lokalizacji wyłączyło się samo.';
+  toast('Udostępnianie lokalizacji zakończone');
+  updateRideInfo();
+}
+async function startRide(resume, until) {
   if (!navigator.geolocation) return toast('Ten telefon nie udostępnia lokalizacji', 'err');
-  S.riding = true; ls.ccRiding = '1';
+  if (!resume && !until) return askRide();
+  if (until) ls.ccUntil = String(until);
+  if (!(+ls.ccUntil > Date.now())) { ls.ccRiding = '0'; S.riding = false; return; }
+  S.endedNote = null;
+  S.riding = true; ls.ccRiding = '1'; armEnd();
+  if (until) call('/api/me', { method: 'PATCH', body: { shareUntil: until } }).catch(() => {});
   if (!S.data.me.sharing) { await call('/api/me', { method: 'PATCH', body: { sharing: true } }).catch(() => {}); S.data.me.sharing = true; }
   S.watch = navigator.geolocation.watchPosition(onPos, (err) => {
     if (err.code === 1) { toast('Zezwól na dostęp do lokalizacji w ustawieniach przeglądarki', 'err'); stopRide(); }
@@ -400,6 +448,7 @@ async function startRide(resume) {
   updateRideInfo(); if (S.screen === 'map') drawLive();
 }
 function stopRide() {
+  clearTimeout(endTimer); if (+ls.ccUntil) call('/api/me', { method: 'PATCH', body: { shareUntil: null } }).catch(() => {}); ls.ccUntil = '0';
   if (S.watch != null) navigator.geolocation.clearWatch(S.watch);
   S.watch = null; S.riding = false; ls.ccRiding = '0';
   flush();
@@ -407,6 +456,7 @@ function stopRide() {
   updateRideInfo(); if (S.screen === 'map') drawLive();
 }
 function onPos(p) {
+  if (S.riding && !(+ls.ccUntil > Date.now())) return autoStop();
   setMyPos(p);
   const x = { ...S.myPos, battery: S.battery ? +S.battery.level.toFixed(2) : null };
   const last = S.lastQueued;
@@ -536,9 +586,11 @@ function renderMore() {
   const { me, camp } = S.data;
   const pushOn = 'Notification' in window && Notification.permission === 'granted';
   $('#s-more').innerHTML = `<div class="navbar">${back('#today')}<span class="ttl">Profil</span><span style="width:60px"></span></div>
-    <div style="text-align:center;margin:10px 0 22px"><div style="display:flex;justify-content:center">${avatar(me, 84)}</div><h2 style="margin:10px 0 2px">${esc(me.name)}</h2><span class="sub" style="color:var(--muted)">${esc(camp.name)}${me.group ? ' · grupa ' + esc(me.group) : ''}</span></div>
+    <div style="text-align:center;margin:10px 0 22px"><label for="avf" class="avpick" aria-label="Zmień zdjęcie profilowe">${avatar(me, 96)}<span class="avbadge">${icon('image')}</span></label><input type="file" id="avf" accept="image/*" class="avfile">
+      <div class="avacts"><label for="avf" class="link" id="avLbl">${me.photo ? 'Zmień zdjęcie' : 'Dodaj zdjęcie'}</label>${me.photo ? '<button class="link red" id="avDel">Usuń</button>' : ''}</div><h2 style="margin:10px 0 2px">${esc(me.name)}</h2><span class="sub" style="color:var(--muted)">${esc(camp.name)}${me.group ? ' · grupa ' + esc(me.group) : ''}</span></div>
     <div class="list">
-      <div class="row"><div class="grow">Imię</div><input class="input" id="nmIn" value="${esc(me.name)}" style="max-width:170px;text-align:right;background:none" maxlength="40"></div>
+      <div class="row"><div class="grow">Imię</div><input class="input" id="nmIn" value="${esc(splitName(me.name)[0])}" style="max-width:190px;text-align:right;background:none" maxlength="20" autocomplete="given-name"></div>
+      <div class="row"><div class="grow">Nazwisko</div><input class="input" id="snIn" value="${esc(splitName(me.name)[1])}" placeholder="Dodaj nazwisko" style="max-width:190px;text-align:right;background:none" maxlength="25" autocomplete="family-name"></div>
       <div class="row"><div class="grow">Pokazuj mnie na mapie grupy<div class="sub">Wyłącz, jeśli chcesz pojechać sam(a)</div></div><input type="checkbox" class="sw" id="shSw" ${me.sharing ? 'checked' : ''}></div>
       <div class="row"><div class="grow">Nie wygaszaj ekranu podczas jazdy<div class="sub">W przeglądarce lokalizacja wysyła się, gdy aplikacja jest otwarta</div></div><input type="checkbox" class="sw" id="awSw" ${S.keepAwake ? 'checked' : ''}></div>
       <div class="row"><div class="grow">Powiadomienia</div>${pushOn ? '<span class="pill green">włączone</span>' : '<button class="btn sm" id="pushBtn2">Włącz</button>'}</div>
@@ -552,7 +604,20 @@ function renderMore() {
     ${!isStandalone ? `<div class="sec-h">Zainstaluj</div><div class="list"><div class="row"><div class="grow sub" style="color:var(--ink2)">${isIOS ? 'Safari: Udostępnij → „Do ekranu początkowego”.' : 'Menu przeglądarki → „Zainstaluj aplikację” / „Dodaj do ekranu głównego”.'} Aplikacja otworzy się na pełnym ekranie i będzie mogła wysyłać powiadomienia.</div></div></div>` : ''}
     <div class="list"><div class="row tap" id="leaveBtn"><div class="grow" style="color:var(--red);text-align:center">Opuść obóz na tym telefonie</div></div></div>
     <p class="sec-f" style="margin-top:-10px;text-align:center">Bartas Cycling Camp Live · <a href="https://cyclingcamp.pl" target="_blank" rel="noopener">cyclingcamp.pl</a></p>`;
-  $('#nmIn').onchange = async (e) => { try { const r = await call('/api/me', { method: 'PATCH', body: { name: e.target.value } }); S.data.me.name = r.name; toast('Zapisano'); } catch (err) { toast(err.message, 'err'); } };
+  const saveName = async () => {
+    const f = $('#nmIn').value.trim(), l = $('#snIn').value.trim();
+    if (f.length < 2) return toast('Podaj imię', 'err');
+    try { const r = await call('/api/me', { method: 'PATCH', body: { name: fullName(f, l) } }); S.data.me.name = r.name; ls.ccName = f; ls.ccSurname = l; toast('Zapisano'); renderMore(); } catch (err) { toast(err.message, 'err'); }
+  };
+  $('#nmIn').onchange = saveName; $('#snIn').onchange = saveName;
+  $('#avf').onchange = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;
+    $('#avLbl').textContent = 'Zapisuję zdjęcie…';
+    try { const url = await CC.avatarDataUrl(f); await call('/api/me', { method: 'PATCH', body: { avatar: url } }); S.data.me.avatar = url; S.data.me.photo = true; toast('Zdjęcie zapisane'); }
+    catch (err) { toast(err.message, 'err'); }
+    renderMore();
+  };
+  $('#avDel')?.addEventListener('click', async () => { await call('/api/me', { method: 'PATCH', body: { avatar: null } }).catch(() => {}); await refresh().catch(() => {}); renderMore(); });
   $('#shSw').onchange = async (e) => { await call('/api/me', { method: 'PATCH', body: { sharing: e.target.checked } }); S.data.me.sharing = e.target.checked; toast(e.target.checked ? 'Grupa widzi Cię na mapie' : 'Jesteś ukryty(a) na mapie grupy'); };
   $('#awSw').onchange = (e) => { S.keepAwake = e.target.checked; ls.ccAwake = e.target.checked ? '1' : '0'; if (S.riding && S.keepAwake) wakeLock(); };
   $('#pushBtn2')?.addEventListener('click', enablePush);

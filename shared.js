@@ -51,7 +51,7 @@ window.CC = (() => {
   }
 
 
-  const ICONS = {"image":"M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5a1.5 1.5 0 1 0 0-.01","map":"M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14","megaphone":"M3 10v4h3l6 4V6L6 10H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12","phone":"M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z","alert":"M12 3.5 2.5 20h19L12 3.5zM12 10v4.5M12 17.5v.01","trophy":"M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3","chat":"M21 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-5A8.5 8.5 0 1 1 21 12z","bike":"M2 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM15 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM5.5 17.5 8.5 10h7l3 7.5M8.5 10l4 7.5M15.5 10 14 6h-2M7 7h3","pin":"M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z","compass":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM15.5 8.5l-2 5-5 2 2-5 5-2z","clock":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2","inbox":"M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6L5.5 5z","sun":"M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4","flag":"M5 21V4M5 4h12l-2.5 4 2.5 4H5","cloud":"M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z","repeat":"M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4","coffee":"M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8zM17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3","food":"M7 2v20M4 2v6a3 3 0 0 0 6 0V2M17 22V2c-2.5 1-4 4-4 8h4","drop":"M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z","mountain":"M2.5 20 9.5 8l4 7 2.5-4 5.5 9h-19z","users":"M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6","mic":"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3","stop":"M7 7h10v10H7z","pencil":"M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4","target":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 11.5v1","bus":"M5 4h14a1 1 0 0 1 1 1v12H4V5a1 1 0 0 1 1-1zM4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01","download":"M12 4v11M7 10l5 5 5-5M5 20h14","external":"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5","check":"M5 12.5l4.5 4.5L19 7","x":"M6 6l12 12M18 6 6 18","skip":"M5 5l9 7-9 7V5zM19 5v14","dot":"M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z","loop":"M3 12a9 9 0 0 1 15.5-6.2M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2M3 21v-5h5","arrow":"M4 12h16M14 6l6 6-6 6","battery":"M3 8h15a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM22 11v2M5 11v2"};
+  const ICONS = {"calendar":"M4 6h16v14H4zM4 10h16M8 3v4M16 3v4","image":"M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9.5a1.5 1.5 0 1 0 0-.01","map":"M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14","megaphone":"M3 10v4h3l6 4V6L6 10H3zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12","phone":"M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z","alert":"M12 3.5 2.5 20h19L12 3.5zM12 10v4.5M12 17.5v.01","trophy":"M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3","chat":"M21 12a8.5 8.5 0 0 1-12.3 7.6L3.5 21l1.4-5A8.5 8.5 0 1 1 21 12z","bike":"M2 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM15 17.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0zM5.5 17.5 8.5 10h7l3 7.5M8.5 10l4 7.5M15.5 10 14 6h-2M7 7h3","pin":"M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21zM12 7.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z","compass":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM15.5 8.5l-2 5-5 2 2-5 5-2z","clock":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2","inbox":"M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6L5.5 5z","sun":"M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4","flag":"M5 21V4M5 4h12l-2.5 4 2.5 4H5","cloud":"M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6.1 9.6 4.2 4.2 0 0 0 7 18z","repeat":"M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4","coffee":"M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8zM17 9h1.5a2.5 2.5 0 0 1 0 5H17M8 2v3M12 2v3","food":"M7 2v20M4 2v6a3 3 0 0 0 6 0V2M17 22V2c-2.5 1-4 4-4 8h4","drop":"M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z","mountain":"M2.5 20 9.5 8l4 7 2.5-4 5.5 9h-19z","users":"M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8zM2 21v-1a6 6 0 0 1 12 0v1M16 3.5a4 4 0 0 1 0 7M22 21v-1a6 6 0 0 0-4-5.6","mic":"M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3","stop":"M7 7h10v10H7z","pencil":"M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4","target":"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM12 11.5v1","bus":"M5 4h14a1 1 0 0 1 1 1v12H4V5a1 1 0 0 1 1-1zM4 11h16M7 17v3M17 17v3M8 14h.01M16 14h.01","download":"M12 4v11M7 10l5 5 5-5M5 20h14","external":"M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5","check":"M5 12.5l4.5 4.5L19 7","x":"M6 6l12 12M18 6 6 18","skip":"M5 5l9 7-9 7V5zM19 5v14","dot":"M12 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4z","loop":"M3 12a9 9 0 0 1 15.5-6.2M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2M3 21v-5h5","arrow":"M4 12h16M14 6l6 6-6 6","battery":"M3 8h15a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM22 11v2M5 11v2"};
   const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n] || ICONS.dot}"/></svg>`;
   const WP = { Coffee: ["coffee", "#a0522d", "Kawa"], Food: ["food", "#e67700", "Jedzenie"], Water: ["drop", "#1c7ed6", "Woda"], Checkpoint: ["flag", "#2f9e44", "Zbiórka"], Summit: ["mountain", "#495057", "Szczyt"], Danger: ["alert", "#e03131", "Uwaga"] };
   const KIND_ICON = { route: "map", morning: "sun", summary: "flag", sos: "alert", info: "megaphone", weather: "cloud", regroup: "repeat", coffee: "coffee", meeting: "clock", feedback: "chat", photos: "image" };
@@ -116,6 +116,24 @@ window.CC = (() => {
     throw new Error('Zdjęcie jest zbyt szczegółowe, żeby je zapisać. Wybierz inne albo zdjęcie z albumu.');
   }
 
+  // profile photo: centre square, 320 px, JPEG — about 20–40 KB, stored on the participant's record
+  async function avatarDataUrl(file, side = 320) {
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch {
+      const url = URL.createObjectURL(file);
+      try { img = new Image(); img.src = url; await img.decode(); }
+      catch { throw new Error(/hei[cf]/i.test(file.type + file.name) ? 'Ta przeglądarka nie otwiera zdjęć HEIC. Wybierz zdjęcie JPG.' : 'Nie udało się otworzyć tego pliku jako zdjęcia.'); }
+      finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    }
+    const m = Math.min(img.width, img.height), c = document.createElement('canvas');
+    c.width = c.height = side;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, side, side);
+    g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, side, side);
+    for (const q of [0.82, 0.7, 0.6]) { const out = c.toDataURL('image/jpeg', q); if (out.length <= 60000) return out; }
+    throw new Error('Nie udało się zmniejszyć zdjęcia. Wybierz inne.');
+  }
+
   function urlB64ToUint8Array(b64) {
     const pad = '='.repeat((4 - (b64.length % 4)) % 4);
     const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
@@ -141,5 +159,5 @@ window.CC = (() => {
   }
   function saveBlob({ blob, name }) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
-  return { download, saveBlob, esc, $, $$, api, stayRange, dateRange, fmtDay, dayDate, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl, subscribePush, MONTHS };
+  return { download, saveBlob, esc, $, $$, api, stayRange, dateRange, fmtDay, dayDate, ago, time, initials, profileSvg, wpInfo, icon, kindIcon, baseLayers, riderIcon, toast, readFile, photoDataUrl, avatarDataUrl, subscribePush, MONTHS };
 })();

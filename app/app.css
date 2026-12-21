@@ -267,3 +267,18 @@ body { background: #000; }
 .hero p.tap { cursor: pointer; }
 .hero.open p { display: block; -webkit-line-clamp: none; overflow: visible; white-space: pre-line; font-size: 15px; line-height: 1.45; }
 .hero.open::before { background: linear-gradient(180deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,.6) 140px, rgba(0,0,0,.82) 100%); }
+.devsheet .devimg { object-fit: cover; box-shadow: 0 0 0 .5px rgba(0,0,0,.12); border-radius: 9px; }
+/* profile photo */
+.avpick { position: relative; display: inline-flex; justify-content: center; cursor: pointer; }
+.avpick .avbadge { position: absolute; right: -2px; bottom: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent, #ff5a1f); color: #fff; display: grid; place-items: center; box-shadow: 0 0 0 3px var(--bg, #f2f2f7); }
+.avpick .avbadge svg { width: 16px; height: 16px; }
+.avfile { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.avacts { display: flex; gap: 16px; justify-content: center; margin-top: 8px; }
+.avacts .link { font: inherit; font-size: 15px; font-weight: 600; color: var(--blue, #007aff); background: none; border: 0; padding: 0; cursor: pointer; }
+.avacts .link.red { color: var(--red, #ff3b30); }
+/* how long to share location */
+.sharesheet .lead { line-height: 1.45; }
+.sharesheet .until { font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.sharesheet .row b { font-weight: 600; }
+/* a sheet opened inside a page (e.g. Start on Dziś) must cover the tab bar: iOS gives the scrolling page its own layer */
+.scr:has(.backdrop) { z-index: 1001; }

@@ -14,9 +14,9 @@
 <link rel="icon" href="../img/icon-192.png">
 <link rel="apple-touch-icon" href="../img/apple-touch-icon.png">
 <link rel="stylesheet" href="../vendor/leaflet.css">
-<link rel="stylesheet" href="../base.css?v=20261221a">
-<link rel="stylesheet" href="../feedback.css?v=20261221a">
-<link rel="stylesheet" href="app.css?v=20261221a">
+<link rel="stylesheet" href="../base.css?v=20261222a">
+<link rel="stylesheet" href="../feedback.css?v=20261222a">
+<link rel="stylesheet" href="app.css?v=20261222a">
 </head>
 <body>
 <div id="app" class="app">
@@ -34,7 +34,8 @@
         </div>
         <div id="step2" hidden>
           <div class="joincamp" id="joinCamp"></div>
-          <input id="nameIn" class="input big" maxlength="40" placeholder="Twoje imię" aria-label="Twoje imię" autocomplete="given-name">
+          <input id="nameIn" class="input big" maxlength="20" placeholder="Imię" aria-label="Imię" autocomplete="given-name" autocapitalize="words">
+          <input id="surIn" class="input big" maxlength="25" placeholder="Nazwisko" aria-label="Nazwisko" autocomplete="family-name" autocapitalize="words" style="margin-top:10px">
           <button class="btn pri block">Dołącz</button>
           <button type="button" class="link back" id="backBtn">Zmień kod</button>
         </div>
@@ -66,11 +67,11 @@
   <div class="banner" id="banner" role="alert" hidden></div>
 </div>
 <script src="../vendor/leaflet.js"></script>
-<script src="../firebase-config.js?v=20261221a"></script>
-<script src="../gpx.js?v=20261221a"></script>
-<script src="../fb.js?v=20261221a"></script>
-<script src="../shared.js?v=20261221a"></script>
-<script src="../feedback.js?v=20261221a"></script>
-<script src="app.js?v=20261221a"></script>
+<script src="../firebase-config.js?v=20261222a"></script>
+<script src="../gpx.js?v=20261222a"></script>
+<script src="../fb.js?v=20261222a"></script>
+<script src="../shared.js?v=20261222a"></script>
+<script src="../feedback.js?v=20261222a"></script>
+<script src="app.js?v=20261222a"></script>
 </body>
 </html>
