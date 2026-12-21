@@ -261,3 +261,9 @@ body { background: #000; }
 .pv-msg { position: absolute; bottom: calc(24px + env(safe-area-inset-bottom)); left: 16px; right: 16px; background: rgba(255,59,48,.9); color: #fff; padding: 10px 14px; border-radius: 12px; font-size: 14px; }
 .pv-dl[disabled] { opacity: .6; }
 .pviewer { z-index: 1000; }
+
+/* day description: 2-line preview in the hero, tap to read the whole day info */
+.hero .more { align-self: flex-start; margin-top: 8px; border: 0; padding: 5px 11px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: rgba(255,255,255,.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); cursor: pointer; }
+.hero p.tap { cursor: pointer; }
+.hero.open p { display: block; -webkit-line-clamp: none; overflow: visible; white-space: pre-line; font-size: 15px; line-height: 1.45; }
+.hero.open::before { background: linear-gradient(180deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,.6) 140px, rgba(0,0,0,.82) 100%); }

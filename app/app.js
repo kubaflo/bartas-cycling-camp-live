@@ -122,8 +122,8 @@ function renderToday() {
   $('#s-today').innerHTML = `
     <div class="topline"><img src="../img/logo.png" alt="Bartas Cycling Camp"><button class="avbtn" style="background:${me.color}" onclick="location.hash='#more'" aria-label="Profil i ustawienia">${esc(initials(me.name))}</button></div>
     <h1 class="lt">${t.during ? 'Dziś' : t.day < 1 ? 'Już niedługo' : 'Dzięki za jazdę!'}<small>${esc(camp.name)}</small></h1>
-    <div class="hero" style="background-image:url('${esc(coverOf(n))}')"><div class="k">${status}</div><h2>${esc(d.title || (d.rest ? 'Dzień odpoczynku' : 'Dzień ' + n))}</h2>${d.note ? `<p>${esc(d.note)}</p>` : ''}
-      <div class="chips">${camp.meetingTime && !d.rest ? `<span class="chip">${icon('clock')} Zbiórka ${esc(camp.meetingTime)}</span>` : ''}${camp.meetingPoint ? `<span class="chip">${icon('pin')} ${esc(camp.meetingPoint)}</span>` : ''}</div></div>
+    <div class="hero" style="background-image:url('${esc(coverOf(n))}')"><div class="k">${status}</div><h2>${esc(d.title || (d.rest ? 'Dzień odpoczynku' : 'Dzień ' + n))}</h2>${noteHtml(d.note)}
+      <div class="chips">${!d.rest && splitNote(d.note).start ? `<span class="chip">${icon('clock')} Start ${splitNote(d.note).start}</span>` : camp.meetingTime && !d.rest ? `<span class="chip">${icon('clock')} Zbiórka ${esc(camp.meetingTime)}</span>` : ''}${camp.meetingPoint ? `<span class="chip">${icon('pin')} ${esc(camp.meetingPoint)}</span>` : ''}</div></div>
     ${rideCard()}
     ${!S.riding && isIOS && !isStandalone ? `<div class="hint"><b>Dodaj aplikację do ekranu początkowego.</b> W Safari stuknij Udostępnij, a potem „Do ekranu początkowego” — wtedy dostaniesz powiadomienia o zmianach tras.</div>` : ''}
     ${rs.length ? `<div class="sec-h">${t.during ? 'Warianty na dziś' : `Dzień ${n} — warianty`}</div><div class="vcards">${rs.map(vcard).join('')}</div>` : ''}
@@ -164,10 +164,26 @@ function renderPlan() {
         <small>${rs.length ? `${rs.length} ${rs.length === 1 ? 'wariant' : rs.length < 5 ? 'warianty' : 'wariantów'} · ${Math.min(...kms)}${kms.length > 1 ? '–' + Math.max(...kms) : ''} km` : d.rest ? 'dzień wolny' : 'trasa wkrótce'}</small></div></div>`;
     }).join('') || `<div class="empty"><div class="e">${icon('map')}</div>Organizator jeszcze nie dodał tras.</div>`}`;
 }
+// day description: "Start: 11:00 …" becomes a chip; 2-line preview, "Czytaj więcej" opens the whole text inside the hero
+function splitNote(note) {
+  let t = String(note || '').replace(/\r/g, '').trim(), start = null;
+  const m = t.match(/^start\s*:?\s*(\d{1,2})[:.](\d{2})\s*[.,;:–—-]?\s*/i);
+  if (m) { start = `${+m[1]}:${m[2]}`; t = t.slice(m[0].length); }
+  t = t.replace(/\n\s*\n\s*/g, '\u2029').replace(/[ \t]*\n[ \t]*/g, ' ').replace(/\u2029/g, '\n\n').trim();
+  return { start, text: t };
+}
+const longNote = (t) => !!t && (t.length > 110 || t.includes('\n'));
+function noteHtml(note) {
+  const { text } = splitNote(note);
+  if (!text) return '';
+  if (!longNote(text)) return `<p>${esc(text)}</p>`;
+  return `<p class="tap" onclick="toggleNote(this)">${esc(text)}</p><button class="more" onclick="toggleNote(this)">Czytaj więcej</button>`;
+}
+window.toggleNote = (el) => { const h = el.closest('.hero'), o = h.classList.toggle('open'); h.querySelector('.more').textContent = o ? 'Zwiń' : 'Czytaj więcej'; };
 function renderDay(arg) {
   const n = +arg, d = dayInfo(n), rs = routesOf(n), { camp } = S.data;
   $('#s-day').innerHTML = `<div class="navbar">${back('#plan')}<span></span></div>
-    <div class="hero" style="background-image:url('${esc(coverOf(n))}');margin-top:8px"><div class="k">Dzień ${n} · ${fmtDay(camp.startDate, n)}</div><h2>${esc(d.title || 'Dzień ' + n)}</h2>${d.note ? `<p>${esc(d.note)}</p>` : ''}</div>
+    <div class="hero" style="background-image:url('${esc(coverOf(n))}');margin-top:8px"><div class="k">Dzień ${n} · ${fmtDay(camp.startDate, n)}</div><h2>${esc(d.title || 'Dzień ' + n)}</h2>${noteHtml(d.note)}${splitNote(d.note).start ? `<div class="chips"><span class="chip">${icon('clock')} Start ${splitNote(d.note).start}</span></div>` : ''}</div>
     <div class="vcards">${rs.map(vcard).join('') || '<div class="empty">Brak trasy na ten dzień.</div>'}</div>
     <div id="dayphotos"></div>`;
   if (camp.photoAlbum) dayPhotos(n);
