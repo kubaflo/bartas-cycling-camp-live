@@ -418,6 +418,26 @@ function askRide() {
   const list = shareChoices();
   b.onclick = (e) => { const r = e.target.closest('[data-i]'); if (r) { b.remove(); startRide(false, list[+r.dataset.i][3]); } else if (e.target === b) b.remove(); };
 }
+// how to see organizer messages on a bike computer: it mirrors the phone's own notifications
+const APP_ON_PHONE = 'Na telefonie: zezwól na powiadomienia dla Bartas Live (przeglądarki) i nie blokuj ich trybem Skupienia ani Nie przeszkadzać.';
+const BIKE_NOTIFY = [
+  ['Garmin Edge', 'garmin-connect.png', 'pokazuje powiadomienia z telefonu', '', ['Połącz licznik z telefonem w aplikacji Garmin Connect.', 'W ustawieniach telefonu na liczniku włącz powiadomienia (Smart Notifications).', APP_ON_PHONE]],
+  ['Wahoo ELEMNT', 'wahoo-elemnt.png', 'tylko połączenia, SMS, WhatsApp i e-mail', 'Wahoo nie wyświetla powiadomień z innych aplikacji — to ograniczenie Wahoo. Ważne wiadomości organizator może wysłać też na WhatsAppie, te licznik pokaże.', ['W aplikacji Wahoo: Urządzenia → Twój licznik → Ustawienia → Powiadomienia → włącz wiadomości.', 'iPhone: Ustawienia → Bluetooth → (i) przy liczniku → Udostępniaj powiadomienia systemowe.']],
+  ['Hammerhead Karoo', 'hammerhead.png', 'przez Hammerhead Companion', 'Hammerhead nie gwarantuje powiadomień ze wszystkich aplikacji — sprawdź przed obozem.', ['Połącz licznik w aplikacji Hammerhead Companion.', 'W profilu jazdy włącz powiadomienia z telefonu.', APP_ON_PHONE]],
+];
+window.bikeNotifySheet = () => {
+  const b = document.createElement('div');
+  b.className = 'backdrop';
+  const list = () => { b.innerHTML = `<div class="sheet devsheet"><div class="grab"></div><h2>Powiadomienia na liczniku</h2>
+    <p class="lead">Licznik pokazuje powiadomienia z telefonu, z którym jest połączony — tak jak SMS.</p>
+    <div class="list">${BIKE_NOTIFY.map((d, i) => `<div class="row tap" data-i="${i}"><img class="dev devimg" src="../img/apps/${d[1]}" alt=""><div class="grow"><b>${d[0]}</b><div class="sub">${d[2]}</div></div><span class="chev"></span></div>`).join('')}</div>
+    <p class="sec-f" style="margin:10px 4px 0">Apple Watch pokazuje je sam, gdy telefon jest zablokowany.</p></div>`; };
+  const one = (d) => { b.innerHTML = `<div class="sheet devsheet"><div class="grab"></div><h2>${d[0]}</h2>${d[3] ? `<p class="lead">${d[3]}</p>` : ''}
+    <ol class="steps">${d[4].map((s) => `<li>${s}</li>`).join('')}</ol><button class="btn block" data-back>Wybierz inny licznik</button></div>`; };
+  list();
+  document.body.appendChild(b);
+  b.onclick = (e) => { const r = e.target.closest('[data-i]'); if (r) one(BIKE_NOTIFY[+r.dataset.i]); else if (e.target.closest('[data-back]')) list(); else if (e.target === b) b.remove(); };
+};
 let endTimer = null;
 function armEnd() {
   clearTimeout(endTimer);
@@ -598,6 +618,7 @@ function renderMore() {
     <div class="list">
       ${camp.emergencyPhone ? `<a class="row tap" href="tel:${esc(camp.emergencyPhone)}" style="color:inherit"><span class="ri">${icon('phone')}</span><div class="grow">Zadzwoń do organizatora<div class="sub">${esc(camp.emergencyPhone)}</div></div><span class="chev"></span></a>` : ''}
       <div class="row tap" onclick="sosSheet()"><span class="ri red">${icon('alert')}</span><div class="grow" style="color:var(--red)">SOS — wezwij pomoc</div><span class="chev"></span></div>
+      <div class="row tap" onclick="bikeNotifySheet()"><span class="ri">${icon('bell')}</span><div class="grow">Powiadomienia na liczniku<div class="sub">Garmin, Wahoo, Karoo i Apple Watch</div></div><span class="chev"></span></div>
       <div class="row tap" onclick="location.hash='#group'"><span class="ri">${icon('trophy')}</span><div class="grow">Ranking</div><span class="chev"></span></div>
       <div class="row tap" onclick="CCFeedback.open({ app: 'app' })"><span class="ri">${icon('chat')}</span><div class="grow">Zgłoś uwagę o aplikacji<div class="sub">Wskaż miejsce na ekranie, napisz, narysuj albo nagraj</div></div><span class="chev"></span></div>
     </div>

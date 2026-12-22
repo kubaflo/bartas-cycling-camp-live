@@ -624,7 +624,7 @@ async function renderNotif() {
     ['finish', 'Podsumowanie dnia', 'O 19:00: ile km przejechała grupa'],
   ];
   $('#page').innerHTML = `<div class="ncols"><div>
-    <h2>Wyślij wiadomość</h2><p class="lead">Trafia na telefony jako powiadomienie i zostaje w aplikacji.</p>
+    <h2>Wyślij wiadomość</h2><p class="lead">Trafia na telefony jako powiadomienie i zostaje w aplikacji. Garmin pokaże ją na liczniku. Wahoo pokazuje tylko SMS-y i komunikatory — dla nich użyj „Wyślij też na WhatsApp” przy wysłanej wiadomości.</p>
     <div class="tpl">${TEMPLATES.map((t, i) => `<button class="btn sm" data-tpl="${i}">${t[1]}</button>`).join('')}</div>
     <label class="field"><span>Tytuł</span><input id="nt" maxlength="80"></label>
     <label class="field"><span>Treść</span><textarea id="nb" maxlength="500"></textarea></label>
@@ -649,7 +649,7 @@ async function loadHistory() {
   const h = await api(`/api/admin/camps/${S.campId}/notifications`);
   const el = $('#hist'); if (!el) return;
   el.innerHTML = h.map((n) => `<div class="row"><span class="k">${kindIcon(n.kind)}</span><div class="grow"><b>${esc(n.title)}</b> ${n.urgent ? '<span class="pill red">pilne</span>' : ''} ${n.sender === 'auto' ? '<span class="pill">auto</span>' : ''}<div class="sub">${esc(n.body)}</div>
-    <div class="bar"><i style="width:${n.recipients ? Math.round((n.reads / n.recipients) * 100) : 0}%"></i></div><div class="sub">przeczytało ${n.reads} z ${n.recipients} · ${new Date(n.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</div></div></div>`).join('') || '<div class="row sub">Jeszcze nic nie wysłano.</div>';
+    <div class="bar"><i style="width:${n.recipients ? Math.round((n.reads / n.recipients) * 100) : 0}%"></i></div><div class="sub">przeczytało ${n.reads} z ${n.recipients} · ${new Date(n.created_at).toLocaleString('pl-PL', { dateStyle: 'short', timeStyle: 'short' })}</div>${n.sender === 'auto' ? '' : `<a class="btn sm" style="margin-top:8px" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`*${n.title}*${n.body ? '\n' + n.body : ''}`)}">Wyślij też na WhatsApp</a>`}</div></div>`).join('') || '<div class="row sub">Jeszcze nic nie wysłano.</div>';
 }
 
 // ---------- settings ----------
