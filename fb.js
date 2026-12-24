@@ -77,7 +77,7 @@
   (() => { const m = location.hash.match(/[#&]k=([A-Za-z0-9_-]{12,})/); if (m) { ls[PANEL_KEY] = m[1]; history.replaceState(null, '', location.href.replace(/[#&]k=[A-Za-z0-9_-]+/, '').replace(/#$/, '')); } })();
   async function adminMe() {
     const u = auth.currentUser;
-    const key = ls[PANEL_KEY] || (/\/admin\//.test(location.pathname) && window.CC_PANEL_KEY) || '';
+    const key = ls[PANEL_KEY] || '';
     if (u && !u.isAnonymous && u.email) {
       try { return await emailAdmin(u); }
       catch (e) { if (!key) throw e; adminCache = null; await F.signOut(auth); } // the panel link wins over an unfinished e-mail login
@@ -475,7 +475,7 @@
   on('DELETE', '/api/me', async () => {
     const cid = myCamp();
     await F.deleteDoc(d('camps', cid, 'positions', uid())).catch(() => {});
-    await F.deleteDoc(d('camps', cid, 'members', uid())).catch(() => {});
+    await F.deleteDoc(d('camps', cid, 'members', uid())); // the server then removes tracks, Strava and push data (memberGone)
     delete ls.ccCamp;
     return { ok: true };
   });

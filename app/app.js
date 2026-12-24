@@ -623,7 +623,8 @@ function renderMore() {
       <div class="row tap" onclick="CCFeedback.open({ app: 'app' })"><span class="ri">${icon('chat')}</span><div class="grow">Zgłoś uwagę o aplikacji<div class="sub">Wskaż miejsce na ekranie, napisz, narysuj albo nagraj</div></div><span class="chev"></span></div>
     </div>
     ${!isStandalone ? `<div class="sec-h">Zainstaluj</div><div class="list"><div class="row"><div class="grow sub" style="color:var(--ink2)">${isIOS ? 'Safari: Udostępnij → „Do ekranu początkowego”.' : 'Menu przeglądarki → „Zainstaluj aplikację” / „Dodaj do ekranu głównego”.'} Aplikacja otworzy się na pełnym ekranie i będzie mogła wysyłać powiadomienia.</div></div></div>` : ''}
-    <div class="list"><div class="row tap" id="leaveBtn"><div class="grow" style="color:var(--red);text-align:center">Opuść obóz na tym telefonie</div></div></div>
+    <div class="list"><div class="row tap" id="leaveBtn"><div class="grow" style="color:var(--red);text-align:center">Opuść obóz i usuń moje dane</div></div></div>
+    <p class="sec-f" style="text-align:center"><a href="../privacy/" target="_blank" rel="noopener">Polityka prywatności</a></p>
     <p class="sec-f" style="margin-top:-10px;text-align:center">Bartas Cycling Camp Live · <a href="https://cyclingcamp.pl" target="_blank" rel="noopener">cyclingcamp.pl</a></p>`;
   const saveName = async () => {
     const f = $('#nmIn').value.trim(), l = $('#snIn').value.trim();
@@ -642,7 +643,7 @@ function renderMore() {
   $('#shSw').onchange = async (e) => { await call('/api/me', { method: 'PATCH', body: { sharing: e.target.checked } }); S.data.me.sharing = e.target.checked; toast(e.target.checked ? 'Grupa widzi Cię na mapie' : 'Jesteś ukryty(a) na mapie grupy'); };
   $('#awSw').onchange = (e) => { S.keepAwake = e.target.checked; ls.ccAwake = e.target.checked ? '1' : '0'; if (S.riding && S.keepAwake) wakeLock(); };
   $('#pushBtn2')?.addEventListener('click', enablePush);
-  $('#leaveBtn').onclick = async () => { if (!confirm('Opuścić obóz na tym telefonie? Aby wrócić, potrzebny będzie kod.')) return; await call('/api/me', { method: 'DELETE' }).catch(() => {}); leave(); };
+  $('#leaveBtn').onclick = async () => { if (!confirm('Opuścić obóz i usunąć dane? Usuniemy Twój profil, trasy GPS, dane ze Stravy i token powiadomień. Tego nie można cofnąć.')) return; try { await Promise.race([call('/api/me', { method: 'DELETE' }), new Promise((_, no) => setTimeout(() => no(new Error('offline')), 12000))]); } catch { alert('Nie udało się usunąć danych. Sprawdź internet i spróbuj ponownie.'); return; } leave(); };
 }
 
 // ---------- SOS ----------
