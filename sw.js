@@ -1,9 +1,9 @@
 // Service worker: push notifications + offline app shell and map tiles. Paths are relative to where it is served
 // (works at the site root and in a GitHub Pages subfolder).
-const SHELL = 'cc-shell-v2';
+const SHELL = 'cc-shell-v3';
 const TILES = 'cc-tiles-v1';
 const BASE = self.registration.scope; // e.g. https://kubaflo.github.io/bartas-cycling-camp-live/
-const ASSETS = ['app/', 'app/app.css', 'app/app.js', 'shared.js', 'base.css', 'fb.js', 'gpx.js', 'feedback.js', 'feedback.css', 'firebase-config.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'img/logo.png', 'img/icon-192.png'].map((p) => BASE + p);
+const ASSETS = ['admin/', 'shared.js', 'base.css', 'fb.js', 'gpx.js', 'feedback.js', 'feedback.css', 'firebase-config.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'img/logo.png', 'img/icon-192.png'].map((p) => BASE + p);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(ASSETS)).catch(() => {}));
@@ -40,14 +40,14 @@ self.addEventListener('push', (e) => {
   try { d = e.data.json(); } catch { d = { title: 'Bartas Cycling Camp', body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.title || 'Bartas Cycling Camp', {
     body: d.body || '', icon: BASE + 'img/icon-192.png', badge: BASE + 'img/badge.png', tag: d.id ? 'n' + d.id : d.kind,
-    renotify: true, requireInteraction: !!d.urgent, data: { url: BASE + (d.page === 'admin' ? 'admin/' : 'app/') + (d.url || '') },
+    renotify: true, requireInteraction: !!d.urgent, data: { url: BASE + 'admin/' + (d.url || '') },
     vibrate: d.urgent ? [300, 100, 300, 100, 300] : [120],
   }));
 });
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = e.notification.data?.url || BASE + 'app/';
+  const url = e.notification.data?.url || BASE + 'admin/';
   const page = new URL(url).pathname.replace(/#.*/, '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
     const same = cs.find((c) => new URL(c.url).pathname === page);

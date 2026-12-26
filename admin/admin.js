@@ -140,9 +140,9 @@ async function openCamp(id, tab) {
     };
   };
   $('#copyInv').onclick = () => {
-    const link = `${new URL('../app/', location.href).href}#join/${c.accessCode}`;
-    const text = `Cześć! Na obozie ${c.name} używamy aplikacji Bartas Cycling Camp Live — trasy na każdy dzień, mapa grupy na żywo i komunikaty.\n\nOtwórz: ${link}\nKod obozu: ${c.accessCode}\n\nNa iPhonie: Udostępnij → „Do ekranu początkowego”, żeby dostawać powiadomienia.`;
-    navigator.clipboard.writeText(text).then(() => toast('Skopiowano zaproszenie z kodem i linkiem'));
+    const link = 'https://apps.apple.com/app/id6849663440';
+    const text = `Cześć! Na obozie ${c.name} używamy aplikacji Bartas Live na iPhone'a — trasy na każdy dzień, mapa grupy na żywo i komunikaty.\n\n1. Zainstaluj aplikację: ${link}\n2. Wpisz kod obozu: ${c.accessCode}\n3. Zezwól na powiadomienia, żeby dostawać wiadomości od organizatora.`;
+    navigator.clipboard.writeText(text).then(() => toast('Skopiowano zaproszenie z kodem i linkiem do App Store'));
   };
   $('#newCode').onclick = async () => {
     if (!confirm('Wygenerować nowy kod? Stary przestanie działać dla nowych osób (dołączeni uczestnicy zostają).')) return;
@@ -497,7 +497,7 @@ function daySheet(n) {
 
 // ---------- people tab ----------
 async function renderPeople() {
-  $('#page').innerHTML = `<h2>Uczestnicy</h2><p class="lead">Uczestnicy dołączają sami: otwierają link lub aplikację i wpisują kod obozu. Tu ustawisz grupę, rolę obsługi i telefon.</p>
+  $('#page').innerHTML = `<h2>Uczestnicy</h2><p class="lead">Uczestnicy dołączają sami: instalują aplikację Bartas Live na iPhonie i wpisują kod obozu. Tu ustawisz grupę, rolę obsługi i telefon.</p>
     <div class="toolbar"><input class="input" id="pq" placeholder="Szukaj…" style="max-width:260px"><span class="grow"></span><button class="btn" id="padd">Kopiuj zaproszenie z kodem</button></div>
     <div id="ptbl"><p class="empty">Ładowanie…</p></div>`;
   await loadPeople();

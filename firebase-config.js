@@ -7,6 +7,6 @@ window.CC_FIREBASE = {
   "messagingSenderId": "270636800902",
   "appId": "1:270636800902:web:141a722e88777c78adea07"
 };
-window.CC_VERSION = "2026-12-24 16:14";
+window.CC_VERSION = "2026-12-26 19:41";
 
 // organizer panel opens at /admin/ without a key in the link
